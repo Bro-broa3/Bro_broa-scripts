@@ -620,6 +620,34 @@ S = {
     }, themes={}, rainbowColorList={}, musicStats={}, dataRefreshInterval=15
 }
 
+-- Keep mute state and the original game-audio volumes across Auto Execute reruns.
+-- The shared executor environment survives a re-execution, unlike this script's locals.
+pcall(function()
+    local savedSoundVolumes = sharedExecutionEnv.__BRO_MP3_GAME_SOUND_VOLUMES
+    if type(savedSoundVolumes) ~= "table" then savedSoundVolumes = {}; sharedExecutionEnv.__BRO_MP3_GAME_SOUND_VOLUMES = savedSoundVolumes end
+    local savedGroupVolumes = sharedExecutionEnv.__BRO_MP3_GAME_SOUNDGROUP_VOLUMES
+    if type(savedGroupVolumes) ~= "table" then savedGroupVolumes = {}; sharedExecutionEnv.__BRO_MP3_GAME_SOUNDGROUP_VOLUMES = savedGroupVolumes end
+    S.gameSoundsMuted = savedSoundVolumes
+    S.gameSoundGroupsMuted = savedGroupVolumes
+    S.isGameMuted = sharedExecutionEnv.__BRO_MP3_GAME_MUTED == true
+    -- Old listeners close over the previous execution's state. Disconnect them
+    -- before this run installs fresh listeners, otherwise an old callback could
+    -- immediately re-mute sounds after the new GUI is unmuted.
+    local oldAdded = sharedExecutionEnv.__BRO_MP3_GAME_SOUND_ADDED_CONNECTION
+    if oldAdded then pcall(function() oldAdded:Disconnect() end) end
+    sharedExecutionEnv.__BRO_MP3_GAME_SOUND_ADDED_CONNECTION = nil
+    local oldVolumeConnections = sharedExecutionEnv.__BRO_MP3_GAME_VOLUME_CONNECTIONS
+    if type(oldVolumeConnections) == "table" then
+        for _, connection in pairs(oldVolumeConnections) do pcall(function() connection:Disconnect() end) end
+        table.clear(oldVolumeConnections)
+        S.mutedVolumeConnections = oldVolumeConnections
+    else
+        S.mutedVolumeConnections = {}
+        sharedExecutionEnv.__BRO_MP3_GAME_VOLUME_CONNECTIONS = S.mutedVolumeConnections
+    end
+    S.gameSoundAddedConnection = nil
+end)
+
 local playbackRestoreInProgress = previousPlaybackState ~= nil
 local function savePlaybackState()
     if not writefile then return end
@@ -3108,7 +3136,10 @@ local function watchMutedVolume(instance, store)
             end
         end)
     end)
-    if ok and connection then S.mutedVolumeConnections[instance] = connection end
+    if ok and connection then
+        S.mutedVolumeConnections[instance] = connection
+        pcall(function() sharedExecutionEnv.__BRO_MP3_GAME_VOLUME_CONNECTIONS = S.mutedVolumeConnections end)
+    end
 end
 
 local function muteOneGameSound(sound)
@@ -3143,6 +3174,9 @@ end
 
 local function setGameMuted(shouldMute)
     S.isGameMuted = shouldMute == true
+    -- Persist the toggle before touching game audio so a queued Auto Execute
+    -- launch can restore the same mute state and original volume references.
+    pcall(function() sharedExecutionEnv.__BRO_MP3_GAME_MUTED = S.isGameMuted end)
     if S.isGameMuted then
         for _, obj in ipairs(game:GetDescendants()) do
             if obj:IsA("Sound") then
@@ -3161,26 +3195,28 @@ local function setGameMuted(shouldMute)
                     end)
                 end
             end)
+            pcall(function() sharedExecutionEnv.__BRO_MP3_GAME_SOUND_ADDED_CONNECTION = S.gameSoundAddedConnection end)
         end
     else
         if S.gameSoundAddedConnection then
             pcall(function() S.gameSoundAddedConnection:Disconnect() end)
             S.gameSoundAddedConnection = nil
         end
+        pcall(function() sharedExecutionEnv.__BRO_MP3_GAME_SOUND_ADDED_CONNECTION = nil end)
         for instance, connection in pairs(S.mutedVolumeConnections or {}) do
             pcall(function() connection:Disconnect() end)
         end
-        S.mutedVolumeConnections = {}
+        table.clear(S.mutedVolumeConnections)
         for sound, originalVolume in pairs(S.gameSoundsMuted) do
             pcall(function()
                 if sound and sound.Parent and not isOwnMusicPlayerSound(sound) then sound.Volume = originalVolume end
             end)
         end
-        S.gameSoundsMuted = {}
+        table.clear(S.gameSoundsMuted)
         for group, originalVolume in pairs(S.gameSoundGroupsMuted or {}) do
             pcall(function() if group and group.Parent then group.Volume = originalVolume end end)
         end
-        S.gameSoundGroupsMuted = {}
+        table.clear(S.gameSoundGroupsMuted)
         S.muteVolumeWriteGuard = {}
     end
 
@@ -5191,9 +5227,23 @@ FIXES
     S.SearchTextBox.FocusLost:Connect(function(ep) if ep then searchMusic(S.SearchTextBox.Text) end end)
     S.HistoryButton.MouseButton1Click:Connect(function() toggleHistoryPanel() end)
     
-    S.MuteToggle.MouseButton1Click:Connect(function() 
-        setGameMuted(not S.isGameMuted)
+    S.MuteToggle.MouseButton1Click:Connect(function()
+        local nextMuted = not S.isGameMuted
+        local ok, err = pcall(function() setGameMuted(nextMuted) end)
+        if not ok then
+            warn("[MusicPlayer] Game mute toggle error: " .. tostring(err))
+            S.isGameMuted = not nextMuted
+            pcall(function() sharedExecutionEnv.__BRO_MP3_GAME_MUTED = S.isGameMuted end)
+        end
     end)
+    -- Restore the saved mute state only after the replacement button exists.
+    if S.isGameMuted then
+        task.defer(function()
+            if isCurrentExecution() and S.MuteToggle and S.MuteToggle.Parent then
+                pcall(function() setGameMuted(true) end)
+            end
+        end)
+    end
     
     S.PlayButton.MouseButton1Click:Connect(function() local url=S.UrlTextBox.Text; if url=="" then updateTranslatableText(S.StatusLabel, "❌ Error: Please enter URL"); return end; if string.sub(string.lower(url),-4)~=".mp3" then updateTranslatableText(S.StatusLabel, "❌ Error: URL must end with .mp3"); return end; local fn="audio.mp3"; local pts=string.split(url,"/"); if #pts>0 and string.find(pts[#pts],".mp3") then fn=string.gsub(string.gsub(pts[#pts],"%%20"," "),"%%25","%%") end; playMusicFromUrl(url,fn) end)
     S.PauseButton.MouseButton1Click:Connect(function() if not S.currentSound then return end; togglePause() end)
