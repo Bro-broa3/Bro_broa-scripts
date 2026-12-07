@@ -3433,10 +3433,14 @@ local function createMainGUI()
     S.ConsoleScroll=Instance.new("ScrollingFrame")
     S.ConsoleScroll.Name="ConsoleOutputScroll"; S.ConsoleScroll.Size=UDim2.new(1,-12,1,-52)
     S.ConsoleScroll.Position=UDim2.new(0,6,0,34); S.ConsoleScroll.BackgroundColor3=Color3.fromRGB(15,18,25)
-    S.ConsoleScroll.BorderSizePixel=0; S.ConsoleScroll.ScrollBarThickness=5
+    S.ConsoleScroll.BorderSizePixel=0; S.ConsoleScroll.ScrollBarThickness=8
     S.ConsoleScroll.ScrollBarImageColor3=Color3.fromRGB(100,175,255)
+    S.ConsoleScroll.ScrollBarImageTransparency=0
+    S.ConsoleScroll.VerticalScrollBarInset=Enum.ScrollBarInset.Always
     S.ConsoleScroll.CanvasSize=UDim2.new(0,0,0,0); S.ConsoleScroll.AutomaticCanvasSize=Enum.AutomaticSize.None
-    S.ConsoleScroll.ScrollingDirection=Enum.ScrollingDirection.Y; S.ConsoleScroll.Parent=S.PluginPanel
+    S.ConsoleScroll.ScrollingDirection=Enum.ScrollingDirection.Y
+    S.ConsoleScroll.ScrollingEnabled=true; S.ConsoleScroll.Active=true
+    S.ConsoleScroll.Parent=S.PluginPanel
     Instance.new("UICorner",S.ConsoleScroll).CornerRadius=UDim.new(0,6)
     local consolePadding=Instance.new("UIPadding")
     consolePadding.PaddingTop=UDim.new(0,5); consolePadding.PaddingBottom=UDim.new(0,5)
@@ -3446,8 +3450,12 @@ local function createMainGUI()
     consoleLayout.SortOrder=Enum.SortOrder.LayoutOrder; consoleLayout.Padding=UDim.new(0,3)
     consoleLayout.Parent=S.ConsoleScroll
     local function refreshConsoleCanvas()
-        S.ConsoleScroll.CanvasSize=UDim2.new(0,0,0,consoleLayout.AbsoluteContentSize.Y+12)
-        S.ConsoleScroll.CanvasPosition=Vector2.new(0,math.max(0,S.ConsoleScroll.CanvasSize.Y.Offset-S.ConsoleScroll.AbsoluteWindowSize.Y))
+        local contentHeight=math.max(0,consoleLayout.AbsoluteContentSize.Y+12)
+        S.ConsoleScroll.CanvasSize=UDim2.new(0,0,0,contentHeight)
+        -- Keep the view at the newest output while ensuring the vertical
+        -- scrollbar becomes usable as soon as the log exceeds the viewport.
+        local maxY=math.max(0,contentHeight-S.ConsoleScroll.AbsoluteWindowSize.Y)
+        S.ConsoleScroll.CanvasPosition=Vector2.new(0,maxY)
     end
     consoleLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(refreshConsoleCanvas)
     local function consoleTypeName(messageType)
@@ -5329,6 +5337,19 @@ if guiOK then
             if S.ScreenGui then S.ScreenGui.Enabled = false end
             if not S.YouTubeScreenGui or not S.YouTubeScreenGui.Parent then createYouTubeModeGUI() end
             if S.YouTubeScreenGui then S.YouTubeScreenGui.Enabled = true end
+            -- Auto-execute restore should reopen YouTube Mode with its transport
+            -- controls visible, rather than leaving every button in its hidden
+            -- startup state (including PreviousTrackButton).
+            S.YouTubeControlsVisible = true
+            for _,button in ipairs(S.YouTubeControls or {}) do
+                if button and button.Parent then
+                    button.Visible = true
+                    button.Active = true
+                    button.Selectable = true
+                    button.ImageTransparency = 0
+                    button.BackgroundTransparency = 0.15
+                end
+            end
             if S.YouTubeModeToggle then S.YouTubeModeToggle.Text="ON"; S.YouTubeModeToggle.BackgroundColor3=Color3.fromRGB(80,180,80) end
         elseif savedGuiMode == "extraMini" then
             S.extraMiniPlayMode = true; S.miniPlayMode = false; S.youtubeModeEnabled = false
