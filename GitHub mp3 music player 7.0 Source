@@ -2785,6 +2785,16 @@ local function createYouTubeModeGUI()
     pause.Image=S.isPaused and "rbxassetid://119936293795425" or "rbxassetid://110232191351528"
     S.YouTubeControls={sizeToggle,close,previous,nextTrack,rewind,pause,forward}
     S.YouTubeIsBigger=false
+    -- Keep transport buttons instantiated and ready; the ScreenGui itself is
+    -- disabled until YouTube Mode is selected.
+    S.YouTubeControlsVisible=true
+    for _,button in ipairs(S.YouTubeControls) do
+        button.Visible=true
+        button.Active=true
+        button.Selectable=true
+        button.ImageTransparency=0
+        button.BackgroundTransparency=0.15
+    end
     local function setYouTubeControlsVisible(show)
         S.YouTubeControlsVisible=show
         for _,b in ipairs(S.YouTubeControls) do
@@ -2909,8 +2919,11 @@ local function toggleYouTubeMode()
         if not S.YouTubeScreenGui or not S.YouTubeScreenGui.Parent then createYouTubeModeGUI() end
         if S.YoutubeMainImageButton and S.currentPlaylistIndex>0 and S.playlistSongs[S.currentPlaylistIndex] then local song=S.playlistSongs[S.currentPlaylistIndex]; S.YouTubeArtworkLabel.Image=(song.imageAsset and song.imageAsset~="" and song.imageAsset) or (song.imageUrl and song.imageUrl~="" and song.imageUrl) or "" end
         S.YouTubeScreenGui.Enabled=true; S.ScreenGui.Enabled=false
-        S.YouTubeControlsVisible=false
-        for _,b in ipairs(S.YouTubeControls or {}) do b.Visible=false; b.Active=false; b.ImageTransparency=1; b.BackgroundTransparency=1 end
+        S.YouTubeControlsVisible=true
+        for _,b in ipairs(S.YouTubeControls or {}) do
+            b.Visible=true; b.Active=true; b.Selectable=true
+            b.ImageTransparency=0; b.BackgroundTransparency=0.15
+        end
         if S.YouTubeModeToggle then S.YouTubeModeToggle.Text="ON"; S.YouTubeModeToggle.BackgroundColor3=Color3.fromRGB(80,180,80) end
     else
         S.YouTubeControlsVisible=false
@@ -5352,6 +5365,11 @@ end)
 if guiOK then
     runInitStep("create extra GUI/setup",function()
         createExtraMiniGUI()
+        -- Build YouTube Mode on startup as a disabled ScreenGui so its controls
+        -- (including PreviousTrackButton) always exist after script execution.
+        if not S.YouTubeScreenGui or not S.YouTubeScreenGui.Parent then
+            createYouTubeModeGUI()
+        end
         applyLoopState()
         updateExtraLoopButton()
         updateExtraMiniToggle()
