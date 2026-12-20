@@ -2338,7 +2338,7 @@ local function CreateGUI()
     })
 
     FeTab:CreateButton({
-        Name = "TRUE FE",
+        Name = "TRUE FE(7yd7)",
         Callback = function()
             local loadNotify = Rayfield:Notify({
                 Title = "Loading",
