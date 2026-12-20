@@ -1,5 +1,4 @@
--- Roblox MP3 Player GUI - v43 stable settings tabs + README
--- See README.md in the release bundle for setup, features, and troubleshooting.
+-- Roblox MP3 Player GUI - v81 blue welcome gradients, clear Debug and saved Console exports, v78 mute restore
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
@@ -32,8 +31,10 @@ pcall(function()
     end
 end)
 local EXECUTION_TOKEN_KEY = "__BRO_MP3_PLAYER_EXECUTION_TOKEN"
--- A fresh manual launch clears the one-shot close-before-teleport cancellation.
-pcall(function() sharedExecutionEnv.__BRO_MP3_PLAYER_CANCEL_QUEUED_ONCE = nil end)
+-- Queued teleport callbacks capture this generation. Closing the GUI increments it,
+-- permanently invalidating every callback that was queued before the close.
+local AUTOEXEC_CANCEL_GENERATION_KEY = "__BRO_MP3_PLAYER_AUTOEXEC_CANCEL_GENERATION"
+local autoExecCancelGeneration = tonumber(sharedExecutionEnv[AUTOEXEC_CANCEL_GENERATION_KEY]) or 0
 local executionToken = (tonumber(sharedExecutionEnv[EXECUTION_TOKEN_KEY]) or 0) + 1
 sharedExecutionEnv[EXECUTION_TOKEN_KEY] = executionToken
 local function isCurrentExecution()
@@ -52,14 +53,107 @@ local mouse = player:GetMouse()
 local MUSIC_FOLDER = "MusicPlayerData"
 local CACHE_FOLDER = MUSIC_FOLDER .. "/Cache"
 local IMAGES_FOLDER = MUSIC_FOLDER .. "/Images"
+local WELCOME_SEEN_FILE = MUSIC_FOLDER .. "/welcome_seen.txt"
+local showFirstRunWelcome
 
 pcall(function() if makefolder then makefolder(MUSIC_FOLDER) end end)
 pcall(function() if makefolder then makefolder(CACHE_FOLDER) end end)
 pcall(function() if makefolder then makefolder(IMAGES_FOLDER) end end)
 
+-- Error/warning diagnostics are written only when a problem is detected.
+-- Folder: Music_Player_Debug | Log: Debug.txt
+local DEBUG_FOLDER = "Music_Player_Debug"
+local DEBUG_FILE = DEBUG_FOLDER .. "/Debug.txt"
+local debugStorageCreated = false
+pcall(function()
+    local folderExists = type(isfolder) == "function" and isfolder(DEBUG_FOLDER)
+    if not folderExists and type(makefolder) == "function" then
+        makefolder(DEBUG_FOLDER)
+        debugStorageCreated = true
+    end
+    local fileExists = type(isfile) == "function" and isfile(DEBUG_FILE)
+    if not fileExists and type(writefile) == "function" then
+        writefile(DEBUG_FILE, "")
+        debugStorageCreated = true
+    end
+end)
+local function writeMusicPlayerDebug(message, messageType)
+    pcall(function()
+        if type(makefolder) == "function" and (not isfolder or not isfolder(DEBUG_FOLDER)) then
+            makefolder(DEBUG_FOLDER)
+        end
+        local line = os.date("[%Y-%m-%d %H:%M:%S]") .. " [" .. tostring(messageType or "ERROR") .. "] " .. tostring(message) .. "\n"
+        if type(appendfile) == "function" then
+            appendfile(DEBUG_FILE, line)
+        elseif type(writefile) == "function" then
+            local previous = ""
+            if type(isfile) == "function" and isfile(DEBUG_FILE) and type(readfile) == "function" then
+                previous = readfile(DEBUG_FILE) or ""
+            end
+            writefile(DEBUG_FILE, previous .. line)
+        end
+    end)
+end
+local debugLogConnection
+pcall(function()
+    local previousDebugConnection=sharedExecutionEnv.__BRO_MP3_DEBUG_LOG_CONNECTION
+    if previousDebugConnection then pcall(function() previousDebugConnection:Disconnect() end) end
+    debugLogConnection = LogService.MessageOut:Connect(function(message, messageType)
+        -- MessageOut is global to the whole game. Only collect messages explicitly
+        -- tagged by this player; initialization failures are logged directly below.
+        local messageText = tostring(message)
+        if not string.find(messageText, "[MusicPlayer]", 1, true) then return end
+        if messageType == Enum.MessageType.MessageError then
+            writeMusicPlayerDebug(messageText, "ERROR")
+        elseif messageType == Enum.MessageType.MessageWarning then
+            writeMusicPlayerDebug(messageText, "WARNING")
+        end
+    end)
+    sharedExecutionEnv.__BRO_MP3_DEBUG_LOG_CONNECTION=debugLogConnection
+end)
+
 -- Lightweight startup overlay: stays visible while saved translation data is loaded
 -- and the initial GUI translation pass completes.
 local loadingGui, loadingStatusLabel, loadingBarFill
+local function addBlueCornerGlows(parent, baseZIndex)
+    -- Four soft edge gradients. Keep the v78 blue palette and do not animate
+    -- Offset: moving the gradient exposed a visible travelling seam/line.
+    local edgeSpecs = {
+        {name="TopBlueGradient", position=UDim2.fromScale(0, 0), size=UDim2.new(1, 0, 0, 190), rotation=90},
+        {name="BottomBlueGradient", position=UDim2.new(0, 0, 1, -190), size=UDim2.new(1, 0, 0, 190), rotation=270},
+        {name="LeftBlueGradient", position=UDim2.fromScale(0, 0), size=UDim2.new(0, 190, 1, 0), rotation=0},
+        {name="RightBlueGradient", position=UDim2.new(1, -190, 0, 0), size=UDim2.new(0, 190, 1, 0), rotation=180},
+    }
+
+    for _, info in ipairs(edgeSpecs) do
+        local edge = Instance.new("Frame")
+        edge.Name = info.name
+        edge.Position = info.position
+        edge.Size = info.size
+        edge.BackgroundColor3 = Color3.fromRGB(35, 105, 255)
+        edge.BackgroundTransparency = 0
+        edge.BorderSizePixel = 0
+        edge.ZIndex = baseZIndex or 1
+        edge.Parent = parent
+
+        local gradient = Instance.new("UIGradient")
+        gradient.Rotation = info.rotation
+        gradient.Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(35, 105, 255)),
+            ColorSequenceKeypoint.new(0.48, Color3.fromRGB(35, 155, 255)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(105, 190, 255)),
+        })
+        gradient.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.48),
+            NumberSequenceKeypoint.new(0.18, 0.62),
+            NumberSequenceKeypoint.new(0.48, 0.84),
+            NumberSequenceKeypoint.new(0.78, 0.96),
+            NumberSequenceKeypoint.new(1, 1),
+        })
+        gradient.Parent = edge
+    end
+end
+
 local function setLoadingStatus(message, progress)
     pcall(function()
         if loadingStatusLabel then loadingStatusLabel.Text = tostring(message or "Loading...") end
@@ -79,9 +173,10 @@ pcall(function()
     loadingGui.Parent = GUI_PARENT
     local backdrop = Instance.new("Frame")
     backdrop.Size = UDim2.fromScale(1, 1)
-    backdrop.BackgroundColor3 = Color3.fromRGB(10, 12, 18)
-    -- Restore the original loading presentation: an opaque backdrop and centered card.
-    backdrop.BackgroundTransparency = 0.22
+    -- Original semi-black loading backdrop: black, but not an opaque blackout.
+    -- The blue corner glow is only created by the welcome screen after loading.
+    backdrop.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+    backdrop.BackgroundTransparency = 0.28
     backdrop.BorderSizePixel = 0
     backdrop.Parent = loadingGui
     local card = Instance.new("Frame")
@@ -90,8 +185,13 @@ pcall(function()
     card.Size = UDim2.new(0, 300, 0, 112)
     card.BackgroundColor3 = Color3.fromRGB(28, 31, 42)
     card.BorderSizePixel = 0
+    card.ZIndex = 5
     card.Parent = backdrop
     Instance.new("UICorner", card).CornerRadius = UDim.new(0, 12)
+    local loadingOutline = Instance.new("UIStroke")
+    loadingOutline.Thickness = 3
+    loadingOutline.Color = Color3.fromRGB(80, 80, 80)
+    loadingOutline.Parent = card
     local title = Instance.new("TextLabel")
     title.BackgroundTransparency = 1
     title.Position = UDim2.new(0, 16, 0, 12)
@@ -101,6 +201,7 @@ pcall(function()
     title.TextColor3 = Color3.fromRGB(245, 247, 255)
     title.TextSize = 17
     title.TextXAlignment = Enum.TextXAlignment.Left
+    title.ZIndex = 6
     title.Parent = card
     loadingStatusLabel = Instance.new("TextLabel")
     loadingStatusLabel.BackgroundTransparency = 1
@@ -111,6 +212,7 @@ pcall(function()
     loadingStatusLabel.TextColor3 = Color3.fromRGB(190, 198, 215)
     loadingStatusLabel.TextSize = 12
     loadingStatusLabel.TextXAlignment = Enum.TextXAlignment.Left
+    loadingStatusLabel.ZIndex = 6
     loadingStatusLabel.Parent = card
     local bar = Instance.new("Frame")
     bar.Position = UDim2.new(0, 16, 0, 78)
@@ -118,26 +220,35 @@ pcall(function()
     bar.BackgroundColor3 = Color3.fromRGB(55, 60, 76)
     bar.BorderSizePixel = 0
     bar.ClipsDescendants = true
+    bar.ZIndex = 6
     bar.Parent = card
     Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
     loadingBarFill = Instance.new("Frame")
     loadingBarFill.Size = UDim2.new(0.08, 0, 1, 0)
     loadingBarFill.BackgroundColor3 = Color3.fromRGB(90, 155, 255)
     loadingBarFill.BorderSizePixel = 0
+    loadingBarFill.ZIndex = 7
     loadingBarFill.Parent = bar
     Instance.new("UICorner", loadingBarFill).CornerRadius = UDim.new(1, 0)
 end)
 local function finishLoadingGui()
     setLoadingStatus("Ready", 1)
     task.delay(0.25, function()
-        -- Reveal only after the complete GUI, settings, and translation pass are ready.
+        -- First run: replace the player GUI with the welcome screen. Later runs
+        -- retain the normal saved-layout restore behavior.
+        local welcomeShown = false
         pcall(function()
-            local anyVisible = false
-            for _, gui in pairs({S.ScreenGui, S.MiniScreenGui, S.ExtraMiniScreenGui, S.YouTubeScreenGui}) do
-                if gui and gui.Parent and gui.Enabled then anyVisible = true end
-            end
-            if not anyVisible and not S.isGuiHidden and S.ScreenGui and S.ScreenGui.Parent then S.ScreenGui.Enabled = true end
+            if showFirstRunWelcome then welcomeShown = showFirstRunWelcome() == true end
         end)
+        if not welcomeShown then
+            pcall(function()
+                local anyVisible = false
+                for _, gui in pairs({S.ScreenGui, S.MiniScreenGui, S.ExtraMiniScreenGui, S.YouTubeScreenGui}) do
+                    if gui and gui.Parent and gui.Enabled then anyVisible = true end
+                end
+                if not anyVisible and not S.isGuiHidden and S.ScreenGui and S.ScreenGui.Parent then S.ScreenGui.Enabled = true end
+            end)
+        end
         pcall(function() if loadingGui then loadingGui:Destroy() end end)
         loadingGui = nil
     end)
@@ -155,6 +266,16 @@ local STATS_FILE = MUSIC_FOLDER .. "/music_stats.json"
 local PLAYBACK_STATE_FILE = MUSIC_FOLDER .. "/last_playback.json"
 local GUI_STATE_FILE = MUSIC_FOLDER .. "/last_gui_mode.json"
 local TRANSLATION_CACHE_FILE = MUSIC_FOLDER .. "/translation_cache.json"
+-- A file-backed generation survives teleport/executor environment resets, so X
+-- can invalidate callbacks queued by earlier executions as well as this one.
+local AUTOEXEC_CANCEL_FILE = MUSIC_FOLDER .. "/autoexec_cancel_generation.txt"
+pcall(function()
+    if type(readfile)=="function" and type(isfile)=="function" and isfile(AUTOEXEC_CANCEL_FILE) then
+        local stored=tonumber(readfile(AUTOEXEC_CANCEL_FILE))
+        if stored and stored>autoExecCancelGeneration then autoExecCancelGeneration=stored end
+    end
+    sharedExecutionEnv[AUTOEXEC_CANCEL_GENERATION_KEY]=autoExecCancelGeneration
+end)
 local AUTO_EXECUTE_SCRIPT_URL = "https://github.com/Bro-broa3/Bro_broa-scripts/raw/refs/heads/main/GitHub%20mp3%20music%20player%207.0"
 
 -- Read the previous run snapshot before cleaning up its Sound instance.
@@ -492,27 +613,67 @@ end
 local function translateText(text, targetLang)
     if not text or text == "" then return text end
     if targetLang == "en" then return text end
-    
+
     local cacheKey = text .. "|" .. targetLang
     if S.translationCache[cacheKey] then
         return S.translationCache[cacheKey]
     end
-    
-    local translated = text
-    pcall(function()
-        local url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=" .. targetLang .. "&dt=t&q=" .. HttpService:UrlEncode(text)
-        local response = game:HttpGet(url)
-        local decoded = HttpService:JSONDecode(response)
-        if decoded and decoded[1] and decoded[1][1] and decoded[1][1][1] then
-            translated = decoded[1][1][1]
+
+    -- Never wait for a remote translation request during GUI creation. Return the
+    -- original text immediately and fetch/cache the translation in a background task.
+    S.translationRequests = S.translationRequests or {}
+    if not S.translationRequests[cacheKey] then
+        S.translationRequests[cacheKey] = true
+        local translationRequestFinished = false
+        task.delay(12, function()
+            if not translationRequestFinished and S.autoTranslateEnabled and not S.translationFailureNotified then
+                S.translationFailureNotified = true
+                showNotification("Auto Translate", "Translation service is taking too long or is offline. Original text will remain visible.", 4)
+            end
+        end)
+        task.spawn(function()
+            local translated = nil
+            local ok = pcall(function()
+                local url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=" .. targetLang .. "&dt=t&q=" .. HttpService:UrlEncode(text)
+                local response = game:HttpGet(url)
+                local decoded = HttpService:JSONDecode(response)
+                if decoded and decoded[1] and decoded[1][1] and decoded[1][1][1] then
+                    translated = tostring(decoded[1][1][1])
+                end
+            end)
+            translationRequestFinished = true
+            S.translationRequests[cacheKey] = nil
+            if not ok or not translated or translated == "" then
+                if S.autoTranslateEnabled and not S.translationFailureNotified then
+                    S.translationFailureNotified = true
+                    task.defer(function()
+                        if showNotification then
+                            showNotification("Auto Translate", "Translation service is unavailable. Showing original text until it recovers.", 4)
+                        end
+                    end)
+                end
+                return
+            end
+            S.translationFailureNotified = false
+
             S.translationCache[cacheKey] = translated
             pcall(function()
-                if writefile then writefile(TRANSLATION_CACHE_FILE, HttpService:JSONEncode(S.translationCache)) end
+                if type(writefile) == "function" then
+                    writefile(TRANSLATION_CACHE_FILE, HttpService:JSONEncode(S.translationCache))
+                end
             end)
-        end
-    end)
-    
-    return translated
+            -- Refresh matching labels when the background result arrives, but only
+            -- if the user has not changed language/text or disabled translation.
+            if S.autoTranslateEnabled and S.userLanguage == targetLang then
+                for _, item in ipairs(S.translatableElements or {}) do
+                    if item.element and item.element.Parent and item.original == text then
+                        pcall(function() item.element.Text = translated end)
+                    end
+                end
+            end
+        end)
+    end
+    return text
 end
 
 local function registerForTranslation(guiElement, originalText)
@@ -648,7 +809,7 @@ pcall(function()
     S.gameSoundAddedConnection = nil
 end)
 
-local playbackRestoreInProgress = previousPlaybackState ~= nil
+local playbackRestoreInProgress = previousPlaybackState ~= nil and type(previousPlaybackState.url) == "string" and previousPlaybackState.url ~= ""
 local function savePlaybackState()
     if not writefile then return end
     local sound = S.currentSound
@@ -759,19 +920,19 @@ S.themes = {
 S.themes["Astro"] = {}
 for key, value in pairs(S.themes["Neon Light"]) do S.themes["Astro"][key] = value end
 local astro = S.themes["Astro"]
-astro.mainBg=Color3.fromRGB(5,4,22); astro.titleBg=Color3.fromRGB(27,8,66)
-astro.outlineColor=Color3.fromRGB(55,248,255); astro.inputBg=Color3.fromRGB(15,11,48)
-astro.playColor=Color3.fromRGB(0,255,225); astro.pauseColor=Color3.fromRGB(255,85,225)
-astro.stopColor=Color3.fromRGB(255,70,125); astro.historyColor=Color3.fromRGB(145,82,255)
-astro.muteColor=Color3.fromRGB(255,75,125); astro.muteOnColor=Color3.fromRGB(0,220,190)
-astro.searchColor=Color3.fromRGB(0,220,255); astro.infoColor=Color3.fromRGB(205,100,255)
-astro.settingColor=Color3.fromRGB(128,95,220); astro.timeSlider=Color3.fromRGB(0,230,255)
-astro.speedBtnColor=Color3.fromRGB(105,75,210); astro.textColor=Color3.fromRGB(248,242,255)
-astro.labelColor=Color3.fromRGB(210,198,255); astro.miniBtnColor=Color3.fromRGB(39,25,80)
-astro.tabActive=Color3.fromRGB(145,78,255); astro.tabInactive=Color3.fromRGB(27,20,65)
-astro.scrollBarColor=Color3.fromRGB(130,90,220); astro.loopRed=Color3.fromRGB(255,70,125)
-astro.loopGreen=Color3.fromRGB(0,230,190); astro.loopOrange=Color3.fromRGB(255,105,220)
-astro.loopOff=Color3.fromRGB(100,85,145); astro.loopOn=Color3.fromRGB(0,230,190)
+astro.mainBg=Color3.fromRGB(8,8,27); astro.titleBg=Color3.fromRGB(31,20,75)
+astro.outlineColor=Color3.fromRGB(120,145,255); astro.inputBg=Color3.fromRGB(23,22,58)
+astro.playColor=Color3.fromRGB(65,238,225); astro.pauseColor=Color3.fromRGB(202,133,255)
+astro.stopColor=Color3.fromRGB(232,105,140); astro.historyColor=Color3.fromRGB(133,119,230)
+astro.muteColor=Color3.fromRGB(211,93,126); astro.muteOnColor=Color3.fromRGB(83,202,181)
+astro.searchColor=Color3.fromRGB(65,202,255); astro.infoColor=Color3.fromRGB(177,123,255)
+astro.settingColor=Color3.fromRGB(133,105,224); astro.timeSlider=Color3.fromRGB(68,202,255)
+astro.speedBtnColor=Color3.fromRGB(86,83,151); astro.textColor=Color3.fromRGB(240,242,255)
+astro.labelColor=Color3.fromRGB(190,197,225); astro.miniBtnColor=Color3.fromRGB(38,41,72)
+astro.tabActive=Color3.fromRGB(108,91,226); astro.tabInactive=Color3.fromRGB(29,27,66)
+astro.scrollBarColor=Color3.fromRGB(0,220,255); astro.loopRed=Color3.fromRGB(232,105,140)
+astro.loopGreen=Color3.fromRGB(83,202,181); astro.loopOrange=Color3.fromRGB(212,157,103)
+astro.loopOff=Color3.fromRGB(100,105,135); astro.loopOn=Color3.fromRGB(83,202,181)
 
 -- ========== SETTINGS ==========
 local function loadSettings()
@@ -940,17 +1101,17 @@ if not S._astroAuraLoopStarted then
                     TweenService:Create(S.AstroMainGradient,TweenInfo.new(7,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut),{Rotation=S.AstroMainGradient.Rotation+180}):Play()
                     TweenService:Create(S.AstroTitleGradient,TweenInfo.new(5,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut),{Rotation=S.AstroTitleGradient.Rotation+180}):Play()
                     if S.AstroTitleShine then TweenService:Create(S.AstroTitleShine,TweenInfo.new(6,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut),{Rotation=S.AstroTitleShine.Rotation+180}):Play() end
-                    if S.AstroInnerStroke then TweenService:Create(S.AstroInnerStroke,TweenInfo.new(2.5,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut),{Transparency=0.28}):Play(); task.delay(2.5,function() if S.AstroInnerStroke then TweenService:Create(S.AstroInnerStroke,TweenInfo.new(2.5),{Transparency=0.58}):Play() end end) end
+                    if S.AstroInnerStroke then TweenService:Create(S.AstroInnerStroke,TweenInfo.new(6,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut),{Transparency=0.38}):Play(); task.delay(2.5,function() if S.AstroInnerStroke then TweenService:Create(S.AstroInnerStroke,TweenInfo.new(6),{Transparency=0.52}):Play() end end) end
                     if S.AstroAuraStroke then
-                        local nextColor=(S._astroAuraMagenta==true) and Color3.fromRGB(0,235,255) or Color3.fromRGB(255,55,220); S._astroAuraMagenta=not S._astroAuraMagenta
-                        TweenService:Create(S.AstroAuraStroke,TweenInfo.new(2.5,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut),{Color=nextColor,Thickness=7,Transparency=0.02}):Play()
+                        local nextColor=Color3.fromRGB(110,145,255)
+                        TweenService:Create(S.AstroAuraStroke,TweenInfo.new(8,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut),{Color=nextColor,Thickness=3.2,Transparency=0.16}):Play()
                     end
                     if S.AstroAuraTitleStroke then
-                        TweenService:Create(S.AstroAuraTitleStroke,TweenInfo.new(2.5,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut),{Thickness=3.5,Transparency=0.01}):Play()
+                        TweenService:Create(S.AstroAuraTitleStroke,TweenInfo.new(8,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut),{Thickness=2.2,Transparency=0.18}):Play()
                     end
                 end)
             end
-            task.wait(5)
+            task.wait(12)
         end
     end)
 end
@@ -976,11 +1137,39 @@ end
 
 -- ========== APPLY THEME ==========
 local function applyTheme(tn)
+    local wasAstro=S.currentTheme=="Astro"
+    if wasAstro and tn~="Astro" and S._AstroSavedColors then
+        for obj,props in pairs(S._AstroSavedColors) do
+            if obj and obj.Parent then
+                for prop,value in pairs(props) do pcall(function() obj[prop]=value end) end
+            end
+        end
+        S._AstroSavedColors=nil
+    end
     local t=S.themes[tn] or S.themes["Default"]; S.currentTheme=tn
     if not S.MainFrame then return end
     S.MainFrame.BackgroundColor3=t.mainBg; S.OutlineFrame.BackgroundColor3=t.mainBg; S.TitleBar.BackgroundColor3=t.titleBg; S.UIStroke.Color=t.outlineColor; S.ContentFrame.BackgroundTransparency=1
     -- Astro gets a layered gradient aura; all other themes remove the special overlay.
     if tn=="Astro" then
+        if not S._AstroSavedColors then
+            S._AstroSavedColors={}
+            for _,root in ipairs({S.ScreenGui,S.MiniScreenGui,S.ExtraMiniScreenGui,S.YouTubeScreenGui}) do
+                if root then
+                    local objects={root}
+                    for _,desc in ipairs(root:GetDescendants()) do table.insert(objects,desc) end
+                    for _,obj in ipairs(objects) do
+                        if obj:IsA("GuiObject") then
+                            local props={}
+                            for _,prop in ipairs({"BackgroundColor3","TextColor3","PlaceholderColor3","ImageColor3","ScrollBarImageColor3"}) do
+                                local ok,value=pcall(function() return obj[prop] end)
+                                if ok then props[prop]=value end
+                            end
+                            S._AstroSavedColors[obj]=props
+                        end
+                    end
+                end
+            end
+        end
         -- Frosted-glass treatment: translucent shell, soft inner highlight and luminous title glass.
         S.MainFrame.BackgroundTransparency=0.10
         S.TitleBar.BackgroundTransparency=0.16
@@ -1012,18 +1201,18 @@ local function applyTheme(tn)
             end
         end
         if not S.AstroMainGradient then S.AstroMainGradient=Instance.new("UIGradient"); S.AstroMainGradient.Name="AstroAuraGradient"; S.AstroMainGradient.Parent=S.MainFrame end
-        S.AstroMainGradient.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.fromRGB(3,2,22)),ColorSequenceKeypoint.new(0.18,Color3.fromRGB(112,10,205)),ColorSequenceKeypoint.new(0.38,Color3.fromRGB(0,125,245)),ColorSequenceKeypoint.new(0.58,Color3.fromRGB(205,12,190)),ColorSequenceKeypoint.new(0.8,Color3.fromRGB(0,225,220)),ColorSequenceKeypoint.new(1,Color3.fromRGB(38,5,115))})
+        S.AstroMainGradient.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.fromRGB(10,12,31)),ColorSequenceKeypoint.new(0.24,Color3.fromRGB(31,26,72)),ColorSequenceKeypoint.new(0.5,Color3.fromRGB(20,42,78)),ColorSequenceKeypoint.new(0.76,Color3.fromRGB(34,30,73)),ColorSequenceKeypoint.new(1,Color3.fromRGB(10,25,43))})
         S.AstroMainGradient.Rotation=35
-        S.AstroMainGradient.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0.08),NumberSequenceKeypoint.new(0.5,0),NumberSequenceKeypoint.new(1,0.10)})
+        S.AstroMainGradient.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0.16),NumberSequenceKeypoint.new(0.5,0.08),NumberSequenceKeypoint.new(1,0.18)})
         if not S.AstroAuraStroke then S.AstroAuraStroke=Instance.new("UIStroke"); S.AstroAuraStroke.Name="AstroOuterAura"; S.AstroAuraStroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border; S.AstroAuraStroke.Parent=S.MainFrame end
-        S.AstroAuraStroke.Color=Color3.fromRGB(0,250,255); S.AstroAuraStroke.Thickness=10; S.AstroAuraStroke.Transparency=0.005
+        S.AstroAuraStroke.Color=Color3.fromRGB(75,190,255); S.AstroAuraStroke.Thickness=3.1; S.AstroAuraStroke.Transparency=0.12
         if not S.AstroAuraTitleStroke then S.AstroAuraTitleStroke=Instance.new("UIStroke"); S.AstroAuraTitleStroke.Name="AstroTitleAuraStroke"; S.AstroAuraTitleStroke.Parent=S.TitleBar end
-        S.AstroAuraTitleStroke.Color=Color3.fromRGB(255,65,225); S.AstroAuraTitleStroke.Thickness=5; S.AstroAuraTitleStroke.Transparency=0
+        S.AstroAuraTitleStroke.Color=Color3.fromRGB(176,120,255); S.AstroAuraTitleStroke.Thickness=2.2; S.AstroAuraTitleStroke.Transparency=0.16
         if not S.AstroTitleGradient then S.AstroTitleGradient=Instance.new("UIGradient"); S.AstroTitleGradient.Name="AstroTitleAura"; S.AstroTitleGradient.Parent=S.TitleBar end
-        S.AstroTitleGradient.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.fromRGB(255,35,210)),ColorSequenceKeypoint.new(0.2,Color3.fromRGB(125,40,255)),ColorSequenceKeypoint.new(0.42,Color3.fromRGB(0,160,255)),ColorSequenceKeypoint.new(0.62,Color3.fromRGB(0,255,220)),ColorSequenceKeypoint.new(0.82,Color3.fromRGB(255,95,190)),ColorSequenceKeypoint.new(1,Color3.fromRGB(255,35,210))})
+        S.AstroTitleGradient.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.fromRGB(111,103,190)),ColorSequenceKeypoint.new(0.34,Color3.fromRGB(103,142,208)),ColorSequenceKeypoint.new(0.68,Color3.fromRGB(83,171,185)),ColorSequenceKeypoint.new(1,Color3.fromRGB(111,103,190))})
         S.AstroTitleGradient.Rotation=0
         S.TitleBar.BackgroundTransparency=0.04
-        S.UIStroke.Thickness=4
+        S.UIStroke.Thickness=2.8
         -- A second, softer inset rim gives Astro a layered holographic-glass edge.
         if not S.AstroInnerStroke then
             S.AstroInnerStroke=Instance.new("UIStroke")
@@ -1031,21 +1220,20 @@ local function applyTheme(tn)
             S.AstroInnerStroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
             S.AstroInnerStroke.Parent=S.MainFrame
         end
-        S.AstroInnerStroke.Color=Color3.fromRGB(195,175,255)
-        S.AstroInnerStroke.Thickness=1.7
-        S.AstroInnerStroke.Transparency=0.28
+        S.AstroInnerStroke.Color=Color3.fromRGB(173,190,232)
+        S.AstroInnerStroke.Thickness=1.2
+        S.AstroInnerStroke.Transparency=0.48
         if not S.AstroTitleShine then
             S.AstroTitleShine=Instance.new("UIGradient")
             S.AstroTitleShine.Name="AstroTitlePrismShine"
             S.AstroTitleShine.Parent=S.TitleBar
         end
         S.AstroTitleShine.Color=ColorSequence.new({
-            ColorSequenceKeypoint.new(0,Color3.fromRGB(255,255,255)),
-            ColorSequenceKeypoint.new(0.28,Color3.fromRGB(125,225,255)),
-            ColorSequenceKeypoint.new(0.55,Color3.fromRGB(205,135,255)),
-            ColorSequenceKeypoint.new(0.78,Color3.fromRGB(255,145,225)),
-            ColorSequenceKeypoint.new(1,Color3.fromRGB(255,255,255))})
-        S.AstroTitleShine.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0.65),NumberSequenceKeypoint.new(0.5,0.88),NumberSequenceKeypoint.new(1,0.65)})
+            ColorSequenceKeypoint.new(0,Color3.fromRGB(190,205,240)),
+            ColorSequenceKeypoint.new(0.35,Color3.fromRGB(127,164,218)),
+            ColorSequenceKeypoint.new(0.7,Color3.fromRGB(152,145,212)),
+            ColorSequenceKeypoint.new(1,Color3.fromRGB(190,205,240))})
+        S.AstroTitleShine.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0.88),NumberSequenceKeypoint.new(0.5,0.96),NumberSequenceKeypoint.new(1,0.88)})
         S.AstroTitleShine.Rotation=90
     else
         S.MainFrame.BackgroundTransparency=0
@@ -1062,6 +1250,13 @@ local function applyTheme(tn)
         for _,panel in ipairs({S.SettingsPanel,S.InfoPanel,S.SearchPanel,S.HistoryPanel}) do
             if panel then local glass=panel:FindFirstChild("AstroGlassWash"); if glass then glass:Destroy() end end
         end
+        for _,root in ipairs({S.ScreenGui,S.MiniScreenGui,S.ExtraMiniScreenGui,S.YouTubeScreenGui}) do
+            if root then
+                for _,obj in ipairs(root:GetDescendants()) do
+                    if string.sub(obj.Name,1,5)=="Astro" then pcall(function() obj:Destroy() end) end
+                end
+            end
+        end
     end
     if S.UrlContainer then S.UrlContainer.BackgroundColor3=t.inputBg end
     if S.PlayButton then S.PlayButton.BackgroundColor3=t.playColor end; if S.PauseButton then S.PauseButton.BackgroundColor3=t.pauseColor end
@@ -1076,6 +1271,8 @@ local function applyTheme(tn)
     if S.UrlTextBox then S.UrlTextBox.TextColor3=t.textColor end; if S.SecretKeyTextBox then S.SecretKeyTextBox.TextColor3=t.textColor end
     if S.SecretKeyContainer then S.SecretKeyContainer.BackgroundColor3=t.inputBg end
     if S.SettingsScrollFrame then S.SettingsScrollFrame.ScrollBarImageColor3=t.scrollBarColor end
+    if S.SettingsTabRail then S.SettingsTabRail.ScrollBarImageColor3=t.scrollBarColor end
+    if S.ConsoleScroll then S.ConsoleScroll.ScrollBarImageColor3=t.scrollBarColor end
     if S.SearchPanelStroke then
         S.SearchPanelStroke.Color=t.searchColor
         S.SearchPanelStroke.Thickness=3.5
@@ -1095,7 +1292,59 @@ local function applyTheme(tn)
     if S.SettingsPanelUIStroke then S.SettingsPanelUIStroke.Color=(tn=="Neon Light") and t.infoColor or t.outlineColor end
     if S.SearchTabsScroll then S.SearchTabsScroll.BackgroundColor3=t.inputBg end
     if S.InfoTabsScroll then S.InfoTabsScroll.BackgroundColor3=t.inputBg end
-    if S.InfoExtraFrame then S.InfoExtraFrame.BackgroundColor3=t.mainBg end
+    if S.InfoExtraFrame then
+        S.InfoExtraFrame.BackgroundColor3=t.mainBg
+        S.InfoExtraFrame.ScrollBarImageColor3=t.scrollBarColor
+    end
+    if S.ExtraGameDetails then S.ExtraGameDetails.ScrollBarImageColor3=t.scrollBarColor end
+    if S.ProfileDetails then
+        S.ProfileDetails.BackgroundColor3=t.mainBg
+        S.ProfileDetails.ScrollBarImageColor3=t.scrollBarColor
+    end
+    if S.ProfileDetailHeader then S.ProfileDetailHeader.BackgroundColor3=t.titleBg end
+    if S.ProfileDetailImage then S.ProfileDetailImage.BackgroundColor3=t.inputBg end
+    if S.ProfileDetailRows then
+        for key,row in pairs(S.ProfileDetailRows) do
+            if row and row.Parent then
+                row.BackgroundColor3=t.inputBg
+                row.TextColor3=(key=="Account ID") and t.infoColor or t.labelColor
+            end
+        end
+    end
+    if S.UserProfileCard then S.UserProfileCard.BackgroundColor3=t.inputBg end
+    if S.UserProfileThumbnail then S.UserProfileThumbnail.BackgroundColor3=t.mainBg end
+    if S.ProfileDisplayName then S.ProfileDisplayName.TextColor3=t.textColor end
+    if S.ProfileDisplayHint then S.ProfileDisplayHint.TextColor3=t.infoColor end
+    if S.ProfileDetailHeader then
+        for _,obj in ipairs(S.ProfileDetailHeader:GetDescendants()) do
+            if obj:IsA("TextLabel") then obj.TextColor3=t.textColor
+            elseif obj:IsA("TextButton") then obj.BackgroundColor3=t.stopColor; obj.TextColor3=t.textColor end
+        end
+    end
+    if S.ServerHopperCard then S.ServerHopperCard.BackgroundColor3=t.inputBg; S.ServerHopperCard.TextColor3=t.infoColor end
+    if S.ServerHopperHint then S.ServerHopperHint.TextColor3=t.labelColor end
+    if S.ServerHopperView then S.ServerHopperView.BackgroundColor3=t.mainBg end
+    if S.ServerHopperHeader then S.ServerHopperHeader.BackgroundColor3=t.titleBg end
+    if S.ServerHopperFooter then S.ServerHopperFooter.BackgroundColor3=t.titleBg end
+    if S.ServerHopperList then S.ServerHopperList.ScrollBarImageColor3=t.scrollBarColor end
+    if S.ServerHopperTitle then S.ServerHopperTitle.TextColor3=t.textColor; S.ServerHopperTitle.BackgroundColor3=t.inputBg end
+    if S.ServerSortButton then S.ServerSortButton.BackgroundColor3=t.tabActive; S.ServerSortButton.TextColor3=t.textColor end
+    if S.ServerRefreshButton then S.ServerRefreshButton.BackgroundColor3=t.inputBg; S.ServerRefreshButton.TextColor3=t.textColor end
+    if S.ServerScrollToEdgeButton then S.ServerScrollToEdgeButton.BackgroundColor3=t.tabActive; S.ServerScrollToEdgeButton.TextColor3=t.textColor end
+    if S.ServerCloseButton then S.ServerCloseButton.BackgroundColor3=t.stopColor end
+    if S.ServerHopperStatus then S.ServerHopperStatus.TextColor3=t.labelColor end
+    if S.ServerHopperRows then
+        for _,row in ipairs(S.ServerHopperRows) do
+            if row and row.Parent then
+                if row:IsA("Frame") then row.BackgroundColor3=t.inputBg
+                elseif row:IsA("TextButton") then row.BackgroundColor3=t.tabInactive; row.TextColor3=t.textColor end
+                for _,child in ipairs(row:GetDescendants()) do
+                    if child:IsA("TextLabel") then child.TextColor3=t.labelColor
+                    elseif child:IsA("TextButton") then child.TextColor3=t.textColor end
+                end
+            end
+        end
+    end
     if S.InfoExtraTab then S.InfoExtraTab.TextColor3=t.textColor end
     if S.UpdVersionTabs then S.UpdVersionTabs.BackgroundColor3=t.inputBg end
     if S.SearchScrollFrame then S.SearchScrollFrame.BackgroundColor3=t.mainBg end
@@ -1142,6 +1391,118 @@ local function applyTheme(tn)
         extraStroke.Color=t.outlineColor
         extraStroke.Thickness=(tn=="Neon Light") and 1.8 or 1
         extraStroke.Transparency=(tn=="Neon Light") and 0.12 or 0.45
+    end
+    -- Astro treatment extends to every player surface, not only the main window.
+    if tn=="Astro" then
+        local astroPanels={S.MiniFrame,S.ExtraMiniFrame,S.SettingsPanel,S.InfoPanel,S.SearchPanel,
+            S.HistoryPanel,S.playingPanel,S.PluginPanel,S.InfoExtraFrame,S.ConsoleScroll,
+            S.ExtraGameDetails,S.ProfileDetails,S.YouTubeFrame,S.ServerHopperView,S.ServerHopperList}
+        for _,panel in ipairs(astroPanels) do
+            if panel and panel.Parent and panel:IsA("GuiObject") then
+                panel.BackgroundColor3=Color3.fromRGB(10,8,34)
+                if panel:IsA("ScrollingFrame") then
+                    panel.ScrollBarImageColor3=Color3.fromRGB(0,225,255)
+                    panel.ScrollBarImageTransparency=0
+                end
+                local stroke=panel:FindFirstChild("AstroPanelAura")
+                if not stroke then
+                    stroke=Instance.new("UIStroke")
+                    stroke.Name="AstroPanelAura"
+                    stroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+                    stroke.Parent=panel
+                end
+                stroke.Color=Color3.fromRGB(94,194,255)
+                stroke.Thickness=2.2
+                stroke.Transparency=0.12
+                local surfaceGradient=panel:FindFirstChild("AstroSurfaceGradient")
+                if not surfaceGradient then
+                    surfaceGradient=Instance.new("UIGradient")
+                    surfaceGradient.Name="AstroSurfaceGradient"
+                    surfaceGradient.Parent=panel
+                end
+                surfaceGradient.Rotation=35
+                surfaceGradient.Color=ColorSequence.new({
+                    ColorSequenceKeypoint.new(0,Color3.fromRGB(48,25,105)),
+                    ColorSequenceKeypoint.new(0.34,Color3.fromRGB(24,52,119)),
+                    ColorSequenceKeypoint.new(0.68,Color3.fromRGB(13,93,112)),
+                    ColorSequenceKeypoint.new(1,Color3.fromRGB(50,25,105))
+                })
+                surfaceGradient.Transparency=NumberSequence.new({
+                    NumberSequenceKeypoint.new(0,0.12),
+                    NumberSequenceKeypoint.new(0.55,0.04),
+                    NumberSequenceKeypoint.new(1,0.14)
+                })
+            end
+        end
+        -- Richer Astro gradients on profile, experience, and Server Hopper cards.
+        for _,surface in ipairs({S.UserProfileCard,S.ServerHopperCard,S.ServerHopperHeader,
+            S.ServerHopperFooter,S.ExperienceDetailsHeader,S.ProfileDetailHeader}) do
+            if surface and surface.Parent then
+                local gradient=surface:FindFirstChild("AstroAccentGradient")
+                if not gradient then gradient=Instance.new("UIGradient"); gradient.Name="AstroAccentGradient"; gradient.Parent=surface end
+                gradient.Rotation=18
+                gradient.Color=ColorSequence.new({
+                    ColorSequenceKeypoint.new(0,Color3.fromRGB(91,39,163)),
+                    ColorSequenceKeypoint.new(0.42,Color3.fromRGB(42,86,190)),
+                    ColorSequenceKeypoint.new(0.72,Color3.fromRGB(17,156,178)),
+                    ColorSequenceKeypoint.new(1,Color3.fromRGB(105,42,172))
+                })
+                gradient.Transparency=NumberSequence.new({
+                    NumberSequenceKeypoint.new(0,0.00),
+                    NumberSequenceKeypoint.new(0.55,0.06),
+                    NumberSequenceKeypoint.new(1,0.00)
+                })
+            end
+        end
+        -- Keep each control's semantic color (play, stop, mute, tabs, etc.);
+        -- Astro's palette and panel surfaces provide the theme without flattening buttons.
+        for _,root in ipairs({S.ScreenGui,S.MiniScreenGui,S.ExtraMiniScreenGui,S.YouTubeScreenGui}) do
+            if root then
+                for _,obj in ipairs(root:GetDescendants()) do
+                    if obj:IsA("TextBox") then
+                        obj.BackgroundColor3=Color3.fromRGB(25,28,53)
+                        obj.TextColor3=Color3.fromRGB(240,242,255)
+                        obj.PlaceholderColor3=Color3.fromRGB(164,174,207)
+                    end
+                end
+            end
+        end
+        if S.YouTubeFrame then
+            S.YouTubeFrame.BackgroundColor3=Color3.fromRGB(8,5,28)
+            local ys=S.YouTubeFrame:FindFirstChild("AstroYouTubeAura")
+            if not ys then ys=Instance.new("UIStroke"); ys.Name="AstroYouTubeAura"; ys.Parent=S.YouTubeFrame end
+            ys.Color=Color3.fromRGB(0,235,255); ys.Thickness=2.5; ys.Transparency=0.08
+        end
+    else
+        for _,panel in ipairs({S.MiniFrame,S.ExtraMiniFrame,S.SettingsPanel,S.InfoPanel,S.SearchPanel,
+            S.HistoryPanel,S.playingPanel,S.PluginPanel,S.InfoExtraFrame,S.ConsoleScroll,
+            S.ExtraGameDetails,S.ProfileDetails,S.YouTubeFrame,S.ServerHopperView,S.ServerHopperList}) do
+            if panel and panel.Parent then
+                local stroke=panel:FindFirstChild("AstroPanelAura")
+                if stroke then stroke:Destroy() end
+                local surfaceGradient=panel:FindFirstChild("AstroSurfaceGradient")
+                if surfaceGradient then surfaceGradient:Destroy() end
+            end
+        end
+        if S.YouTubeFrame then
+            local ys=S.YouTubeFrame:FindFirstChild("AstroYouTubeAura")
+            if ys then ys:Destroy() end
+        end
+        for _,surface in ipairs({S.UserProfileCard,S.ServerHopperCard,S.ServerHopperHeader,
+            S.ServerHopperFooter,S.ExperienceDetailsHeader,S.ProfileDetailHeader}) do
+            if surface and surface.Parent then
+                local gradient=surface:FindFirstChild("AstroAccentGradient")
+                if gradient then gradient:Destroy() end
+            end
+        end
+        if S.ServerHopperRows then
+            for _,row in ipairs(S.ServerHopperRows) do
+                if row and row.Parent then
+                    local gradient=row:FindFirstChild("AstroServerCardGradient")
+                    if gradient then gradient:Destroy() end
+                end
+            end
+        end
     end
     -- Preserve the original outline sizing across themes.
     if S.UIStroke then S.UIStroke.Thickness=3 end
@@ -1698,6 +2059,34 @@ local function updateSpeed(s)
     savePlaybackState()
 end
 
+local function seekMusicBySeconds(delta)
+    local sound=S.currentSound
+    if not sound then return end
+    local current=0
+    local length=0
+    pcall(function() current=sound.TimePosition; length=sound.TimeLength end)
+    local target=current+(tonumber(delta) or 0)
+    if length>0 and S.isLooping and target>=length-0.15 then
+        target=0
+        pcall(function() sound.TimePosition=0 end)
+        if S.isPaused then
+            S.pausedTimePosition=0
+        else
+            pcall(function() sound:Play() end)
+            S.isPlaying=true
+            S.isPaused=false
+            S.pausedTimePosition=0
+        end
+    else
+        if length>0 then target=math.clamp(target,0,math.max(0,length-0.08))
+        else target=math.max(0,target) end
+        pcall(function() sound.TimePosition=target end)
+        if S.isPaused then S.pausedTimePosition=target end
+    end
+    updateTimeDisplay()
+    savePlaybackState()
+end
+
 local function togglePause()
     if not S.currentSound then return end
     if S.isPaused then 
@@ -1767,29 +2156,56 @@ local function playMusicFromUrl(url, fn, playlistIdx)
         end
         if not isCurrentExecution() or playRequestId~=S._playRequestId then return false end
         local sound=Instance.new("Sound"); S.currentSound=sound; sound.Name="MusicPlayerSound"; sound.SoundId=soundId
-        sound.Volume=playbackRestoreInProgress and 0 or S.currentVolume; sound.Looped=false; sound.PlaybackSpeed=S.currentSpeed
-        sound.Parent=workspace
+        -- Only keep the exact saved track silent while its restore worker seeks.
+        -- A new/manual track must always start at the selected volume.
+        local restoringThisTrack = playbackRestoreInProgress and previousPlaybackState
+            and url == previousPlaybackState.url
+        sound.Volume=restoringThisTrack and 0 or S.currentVolume; sound.Looped=false; sound.PlaybackSpeed=S.currentSpeed
+        -- Keep player audio out of Workspace so games that mute every Workspace
+        -- Sound do not accidentally mute the music player too.
+        local musicGroup=S.MusicPlayerSoundGroup
+        if not musicGroup or not musicGroup.Parent then
+            musicGroup=SoundService:FindFirstChild("BroMP3PlayerAudioGroup")
+        end
+        if not musicGroup or not musicGroup:IsA("SoundGroup") then
+            musicGroup=Instance.new("SoundGroup")
+            musicGroup.Name="BroMP3PlayerAudioGroup"
+            musicGroup.Parent=SoundService
+        end
+        pcall(function() musicGroup.Volume=1 end)
+        S.MusicPlayerSoundGroup=musicGroup
+        pcall(function() sound.SoundGroup=musicGroup end)
+        sound.Parent=SoundService
 
         local loopRestarting=false
         local lastLoopRestart=0
+        local completionRecorded=false
+        local lastObservedPosition=0
+        local lastObservedAt=os.clock()
+        local function markCompletedOnce()
+            if completionRecorded then return end
+            completionRecorded=true
+            recordCompletedPlay(url,fn)
+        end
         local function handleEnded()
             if S.currentSound~=sound then return end
+            if S.isLooping and not S.isPaused and
+                (loopRestarting or (os.clock()-lastLoopRestart)<0.3) then return end
+            markCompletedOnce()
             if S.isLooping and not S.isPaused then
-                if loopRestarting or (os.clock()-lastLoopRestart)<0.3 then return end
                 loopRestarting=true; lastLoopRestart=os.clock()
                 pcall(function() sound.TimePosition=0; sound:Play() end)
+                completionRecorded=false
                 S.isPlaying=true; S.isPaused=false; S.pausedTimePosition=0
                 loopRestarting=false
                 updateTimeDisplay()
                 return
             end
             if S.playlistLoopEnabled and #S.playlistSongs>0 then
-                recordCompletedPlay(url,fn)
                 local ni=S.currentPlaylistIndex+1; if ni>#S.playlistSongs then ni=1 end
                 local song=S.playlistSongs[ni]
                 if song then pcall(function() playMusicFromUrl(song.url,song.fileName,ni) end) end
             else
-                recordCompletedPlay(url,fn)
                 S.isPlaying=false; S.isPaused=false
                 updateTranslatableText(S.PauseButton, "▶ RESUME")
                 if S.MiniPauseImageButton then S.MiniPauseImageButton.Image="rbxassetid://110560238983134" end
@@ -1803,11 +2219,32 @@ local function playMusicFromUrl(url, fn, playlistIdx)
             while S.currentSound==sound and sound.Parent do
                 task.wait(0.04)
                 if S.currentSound~=sound then break end
+                local currentLength=sound.TimeLength
+                local currentPosition=tonumber(sound.TimePosition) or 0
+                local now=os.clock()
+                -- Some Roblox clients reset TimePosition before Ended is delivered.
+                -- Detect genuine forward playback reaching the final 0.35s as a fallback.
+                if currentLength and currentLength>0 and not completionRecorded and
+                    not S.isPaused and S.isPlaying and currentPosition>=currentLength-0.35 and
+                    currentPosition>=lastObservedPosition and (now-lastObservedAt)<=0.35 then
+                    markCompletedOnce()
+                end
+                if currentPosition+0.08<lastObservedPosition then
+                    lastObservedAt=now
+                elseif currentPosition>lastObservedPosition+0.01 then
+                    lastObservedAt=now
+                end
+                lastObservedPosition=currentPosition
+                if currentLength and currentLength>0 and not sound.IsPlaying and
+                    not S.isPaused and S.isPlaying and currentPosition>=currentLength-0.12 and not completionRecorded then
+                    handleEnded()
+                end
                 if S.isLooping and not S.isPaused and S.isPlaying then
                     local length=sound.TimeLength
                     if length>0 and sound.TimePosition>=length-0.12 and (os.clock()-lastLoopRestart)>0.3 then
                         loopRestarting=true; lastLoopRestart=os.clock()
                         pcall(function() sound.TimePosition=0; sound:Play() end)
+                        completionRecorded=false
                         S.isPlaying=true; S.isPaused=false
                         loopRestarting=false
                     end
@@ -1817,7 +2254,10 @@ local function playMusicFromUrl(url, fn, playlistIdx)
 
         applySoundEffect(S.currentSoundEffect or "Default")
         sound:Play()
-        if playbackRestoreInProgress then
+        if not restoringThisTrack then
+            pcall(function() sound.Volume = S.currentVolume end)
+        end
+        if restoringThisTrack then
             -- Let Roblox finish loading the asset while muted; the restore worker seeks
             -- first, then applies the saved paused/playing state and real volume.
             S.isPlaying=true; S.isPaused=false; S.pausedTimePosition=0
@@ -2026,6 +2466,10 @@ function checkSecretKey(input)
         if S.ExtraDataLockLabel then S.ExtraDataLockLabel.Visible=false end
         if S.ExtraGameImage then S.ExtraGameImage.Visible=true end
         if S.ExtraGameTitleCard then S.ExtraGameTitleCard.Visible=true end
+        if S.UserProfileCard then S.UserProfileCard.Visible=true end
+        if S.ServerHopperCard then S.ServerHopperCard.Visible=true end
+        if S.TotalRuntimeCard then S.TotalRuntimeCard.Visible=true end
+        if S.ServerHopperRuntimeLabel then S.ServerHopperRuntimeLabel.Visible=true end
         if S.YouTubeModeToggle then S.YouTubeModeToggle.Text=S.youtubeModeEnabled and "ON" or "OFF" end
         S.SecretKeyTextBox.Text=""
         if updateExtraMiniToggle then updateExtraMiniToggle() end
@@ -2502,6 +2946,15 @@ end
 local autoExecuteQueued = false
 local function queueAutoExecute()
     if autoExecuteQueued or not S.autoExecuteEnabled then return false end
+    pcall(function()
+        local sharedGeneration=tonumber(sharedExecutionEnv[AUTOEXEC_CANCEL_GENERATION_KEY]) or 0
+        local fileGeneration=0
+        if type(readfile)=="function" and type(isfile)=="function" and isfile(AUTOEXEC_CANCEL_FILE) then
+            fileGeneration=tonumber(readfile(AUTOEXEC_CANCEL_FILE)) or 0
+        end
+        autoExecCancelGeneration=math.max(autoExecCancelGeneration,sharedGeneration,fileGeneration)
+        sharedExecutionEnv[AUTOEXEC_CANCEL_GENERATION_KEY]=autoExecCancelGeneration
+    end)
     local queueFn = queue_on_teleport or queueonteleport
     if not queueFn then
         pcall(function() if syn and syn.queue_on_teleport then queueFn = syn.queue_on_teleport end end)
@@ -2513,12 +2966,6 @@ local function queueAutoExecute()
     -- Check the saved toggle at teleport time so switching Auto Execute OFF
     -- after queueing still prevents the next game from running the script.
     local queuedSource = string.format([[
-        task.wait(2)
-
-        -- Multiple old queue_on_teleport callbacks can survive when the player
-        -- closes the GUI, re-executes the script, and enables Auto Execute again.
-        -- Use one shared executor-environment guard so only the first queued
-        -- callback can launch the player during this destination session.
         local sharedEnv = _G
         pcall(function()
             if type(getgenv) == "function" then
@@ -2526,10 +2973,25 @@ local function queueAutoExecute()
                 if type(env) == "table" then sharedEnv = env end
             end
         end)
-        if sharedEnv.__BRO_MP3_PLAYER_CANCEL_QUEUED_ONCE == true then
-            sharedEnv.__BRO_MP3_PLAYER_CANCEL_QUEUED_ONCE = nil
-            return
+        local cancelKey = %q
+        local cancelFile = %q
+        local queuedGeneration = %d
+        local function currentCancelGeneration()
+            local generation = tonumber(sharedEnv[cancelKey]) or 0
+            pcall(function()
+                if type(readfile) == "function" and type(isfile) == "function" and isfile(cancelFile) then
+                    local stored = tonumber(readfile(cancelFile))
+                    if stored and stored > generation then generation = stored end
+                end
+            end)
+            return generation
         end
+        if currentCancelGeneration() ~= queuedGeneration then return end
+        task.wait(2)
+        if currentCancelGeneration() ~= queuedGeneration then return end
+
+        -- Multiple queued callbacks can coexist; only a callback from the
+        -- current, not-cancelled generation may launch the player.
         local guardKey = "__BRO_MP3_PLAYER_AUTOEXEC_LAUNCH_GUARD"
         local now = os.clock()
         local previousLaunch = tonumber(sharedEnv[guardKey])
@@ -2553,13 +3015,10 @@ local function queueAutoExecute()
             sharedEnv[guardKey] = now
             local source = game:HttpGet(%q)
             assert(type(source) == "string" and #source > 0, "MP3 Player script URL is empty")
-            if sharedEnv.__BRO_MP3_PLAYER_CANCEL_QUEUED_ONCE == true then
-                sharedEnv.__BRO_MP3_PLAYER_CANCEL_QUEUED_ONCE = nil
-                return
-            end
+            if currentCancelGeneration() ~= queuedGeneration then return end
             loadstring(source)()
         end
-    ]], SETTINGS_FILE, SETTINGS_FILE, AUTO_EXECUTE_SCRIPT_URL)
+    ]], AUTOEXEC_CANCEL_GENERATION_KEY, AUTOEXEC_CANCEL_FILE, autoExecCancelGeneration, SETTINGS_FILE, SETTINGS_FILE, AUTO_EXECUTE_SCRIPT_URL)
     local ok = pcall(function() queueFn(queuedSource) end)
     if ok then
         autoExecuteQueued = true
@@ -2735,9 +3194,9 @@ local function createExtraMiniGUI()
         if #S.playlistSongs>0 then local ni=S.currentPlaylistIndex-1; if ni<1 then ni=#S.playlistSongs end; local song=S.playlistSongs[ni]; if song then playMusicFromUrl(song.url,song.fileName,ni) end end
     end)
     
-    local rewindBtn=meb("rbxassetid://122950454234379",startX+btnSize+5); rewindBtn.MouseButton1Click:Connect(function() if not S.currentSound then return end; local nt=math.max(S.currentSound.TimePosition-10,0); S.currentSound.TimePosition=nt; if S.isPaused then S.pausedTimePosition=nt end; updateTimeDisplay() end)
+    local rewindBtn=meb("rbxassetid://122950454234379",startX+btnSize+5); rewindBtn.MouseButton1Click:Connect(function() seekMusicBySeconds(-10) end)
     S.ExtraPauseImageButton=meb("rbxassetid://80704722265943",startX+btnSize*2+10); S.ExtraPauseImageButton.MouseButton1Click:Connect(function() if not S.currentSound then return end; togglePause() end)
-    local forwardBtn=meb("rbxassetid://102857578902137",startX+btnSize*3+15); forwardBtn.MouseButton1Click:Connect(function() if not S.currentSound then return end; local nt=math.min(S.currentSound.TimePosition+10,S.currentSound.TimeLength); S.currentSound.TimePosition=nt; if S.isPaused then S.pausedTimePosition=nt end; updateTimeDisplay() end)
+    local forwardBtn=meb("rbxassetid://102857578902137",startX+btnSize*3+15); forwardBtn.MouseButton1Click:Connect(function() seekMusicBySeconds(10) end)
     
     local extraNextCooldown = false
     local nextBtn=meb("rbxassetid://82401540450034",startX+btnSize*4+20)
@@ -2760,6 +3219,10 @@ end
 
 -- ========== YOUTUBE-STYLE ARTWORK PLAYER ==========
 local function createYouTubeModeGUI()
+    if S.YouTubeArtworkTapConnection then
+        pcall(function() S.YouTubeArtworkTapConnection:Disconnect() end)
+        S.YouTubeArtworkTapConnection=nil
+    end
     if S.YouTubeScreenGui and S.YouTubeScreenGui.Parent then S.YouTubeScreenGui:Destroy() end
     S.YouTubeScreenGui=Instance.new("ScreenGui"); S.YouTubeScreenGui.Name="MusicPlayerYouTubeMode"; S.YouTubeScreenGui.ResetOnSpawn=false; S.YouTubeScreenGui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling; S.YouTubeScreenGui.Parent=GUI_PARENT; S.YouTubeScreenGui.Enabled=false
     S.YouTubeFrame=Instance.new("Frame"); S.YouTubeFrame.Name="YouTubeModeMain"; S.YouTubeFrame.Size=UDim2.new(0,360,0,300); S.YouTubeFrame.Position=UDim2.new(0.5,-180,0.5,-150); S.YouTubeFrame.BackgroundColor3=Color3.fromRGB(0,0,0); S.YouTubeFrame.BorderSizePixel=0; S.YouTubeFrame.Active=true; S.YouTubeFrame.ClipsDescendants=true; S.YouTubeFrame.Parent=S.YouTubeScreenGui; Instance.new("UICorner",S.YouTubeFrame).CornerRadius=UDim.new(0,12)
@@ -2768,7 +3231,7 @@ local function createYouTubeModeGUI()
     local border=Instance.new("UIStroke"); border.Color=Color3.fromRGB(255,255,255); border.Thickness=1; border.Transparency=0.5; border.Parent=S.YouTubeFrame
     S.YoutubeMainImageButton=Instance.new("ImageButton"); S.YoutubeMainImageButton.Name="MainArtworkButton"; S.YoutubeMainImageButton.Size=UDim2.new(1,0,1,0); S.YoutubeMainImageButton.Position=UDim2.new(0,0,0,0); S.YoutubeMainImageButton.BackgroundColor3=Color3.fromRGB(0,0,0); S.YoutubeMainImageButton.BackgroundTransparency=1; S.YoutubeMainImageButton.BorderSizePixel=0; S.YoutubeMainImageButton.Image=""; S.YoutubeMainImageButton.ImageTransparency=1; S.YoutubeMainImageButton.ImageColor3=Color3.fromRGB(255,255,255); S.YoutubeMainImageButton.Active=true; S.YoutubeMainImageButton.ZIndex=2; S.YoutubeMainImageButton.Parent=S.YouTubeFrame; Instance.new("UICorner",S.YoutubeMainImageButton).CornerRadius=UDim.new(0,12)
     local function makeImageButton(name,img,size,pos,parent)
-        local b=Instance.new("ImageButton"); b.Name=name; b.Size=size; b.Position=pos; b.BackgroundColor3=Color3.fromRGB(0,0,0); b.BackgroundTransparency=1; b.BorderSizePixel=0; b.Image="rbxassetid://"..tostring(img); b.ImageColor3=Color3.fromRGB(255,255,255); b.ImageTransparency=1; b.Visible=false; b.Active=false; b.ZIndex=5; b.Parent=parent; Instance.new("UICorner",b).CornerRadius=UDim.new(0,8); return b
+        local b=Instance.new("ImageButton"); b.Name=name; b.Size=size; b.Position=pos; b.BackgroundColor3=Color3.fromRGB(8,8,20); b.BackgroundTransparency=0.18; b.BorderSizePixel=0; b.Image="rbxassetid://"..tostring(img); b.ImageColor3=Color3.fromRGB(255,255,255); b.ImageTransparency=0; b.Visible=true; b.Active=true; b.Selectable=true; b.ZIndex=12; b.Parent=parent; Instance.new("UICorner",b).CornerRadius=UDim.new(0,8); return b
     end
     S.YouTubeControls={}
     -- One adaptive size button: its icon always describes the next action.
@@ -2777,6 +3240,7 @@ local function createYouTubeModeGUI()
     -- Five playback buttons share one evenly spaced row:
     -- previous track, -10 seconds, play/pause, +10 seconds, next track.
     local previous=makeImageButton("PreviousTrackButton",122582556337724,UDim2.new(0,46,0,46),UDim2.new(0,12,1,-64),S.YouTubeFrame)
+    S.PreviousTrackButton=previous
     local rewind=makeImageButton("Back10SecondsButton",95993997488260,UDim2.new(0,46,0,46),UDim2.new(0,83,1,-64),S.YouTubeFrame)
     local pause=makeImageButton("PlayPauseButton",110232191351528,UDim2.new(0,46,0,46),UDim2.new(0,154,1,-64),S.YouTubeFrame)
     local forward=makeImageButton("Forward10SecondsButton",95582496868769,UDim2.new(0,46,0,46),UDim2.new(0,225,1,-64),S.YouTubeFrame)
@@ -2787,42 +3251,81 @@ local function createYouTubeModeGUI()
     S.YouTubeIsBigger=false
     -- Keep transport buttons instantiated and ready; the ScreenGui itself is
     -- disabled until YouTube Mode is selected.
-    S.YouTubeControlsVisible=true
-    for _,button in ipairs(S.YouTubeControls) do
-        button.Visible=true
-        button.Active=true
-        button.Selectable=true
-        button.ImageTransparency=0
-        button.BackgroundTransparency=0.15
-    end
+    S.YouTubeControlsVisible=false
+    local youtubeFadeTweens = {}
+    local YOUTUBE_FADE_DURATION = 0.5
     local function setYouTubeControlsVisible(show)
-        S.YouTubeControlsVisible=show
+        show = show == true
+        S.YouTubeControlsVisible = show
         for _,b in ipairs(S.YouTubeControls) do
-            if show then
-                b.Visible=true
-                b.Active=true
-                b.Selectable=true
-                b.ImageTransparency=1
-                b.BackgroundTransparency=1
-                TweenService:Create(b,TweenInfo.new(1,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{
-                    ImageTransparency=0,BackgroundTransparency=0.15
-                }):Play()
-            else
-                b.Active=false
-                local tw=TweenService:Create(b,TweenInfo.new(1,Enum.EasingStyle.Quad,Enum.EasingDirection.In),{
-                    ImageTransparency=1,BackgroundTransparency=1
-                })
-                tw:Play()
-                task.delay(1,function()
-                    if b and b.Parent and not S.YouTubeControlsVisible then b.Visible=false end
-                end)
+            if b and b.Parent then
+                local oldTween = youtubeFadeTweens[b]
+                if oldTween then pcall(function() oldTween:Cancel() end) end
+                if show then
+                    b.Visible = true
+                    -- Keep the control hitbox active throughout the fade. Otherwise
+                    -- taps fall through to the artwork button and reverse the fade.
+                    b.Active = true
+                    b.Selectable = true
+                    -- Do not reset transparency here: if the user reverses a fade,
+                    -- continue smoothly from the current tweened value.
+                    local tween = TweenService:Create(b, TweenInfo.new(YOUTUBE_FADE_DURATION, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                        ImageTransparency = 0,
+                        BackgroundTransparency = 0.15
+                    })
+                    youtubeFadeTweens[b] = tween
+                    tween:Play()
+                    task.delay(YOUTUBE_FADE_DURATION, function()
+                        if b.Parent and S.YouTubeControlsVisible and youtubeFadeTweens[b] == tween then
+                            b.Active = true
+                            b.Selectable = true
+                        end
+                    end)
+                else
+                    -- Controls remain interactive while fading out; they are
+                    -- disabled only after the fade has completely finished.
+                    b.Active = true
+                    b.Selectable = true
+                    if b.Visible then
+                        local tween = TweenService:Create(b, TweenInfo.new(YOUTUBE_FADE_DURATION, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+                            ImageTransparency = 1,
+                            BackgroundTransparency = 1
+                        })
+                        youtubeFadeTweens[b] = tween
+                        tween:Play()
+                        task.delay(YOUTUBE_FADE_DURATION, function()
+                            if b.Parent and not S.YouTubeControlsVisible and youtubeFadeTweens[b] == tween then
+                                b.Visible = false
+                                b.Active = false
+                                b.Selectable = false
+                            end
+                        end)
+                    else
+                        b.ImageTransparency = 1
+                        b.BackgroundTransparency = 1
+                        b.Active = false
+                        b.Selectable = false
+                    end
+                end
             end
         end
     end
+    setYouTubeControlsVisible(false)
     S.YouTubeWasDragged=false
-    S.YoutubeMainImageButton.Activated:Connect(function()
-        if not S.YouTubeWasDragged then setYouTubeControlsVisible(not S.YouTubeControlsVisible) end
+    -- The full-frame ImageButton is the artwork's actual tap target. Activated
+    -- works for mouse and touch and does not steal taps from the transport buttons
+    -- layered above it. Keep this connection for the whole GUI lifetime so it
+    -- still works after closing and reopening YouTube Mode.
+    S.YouTubeArtworkLabel.Active = false
+    S.YoutubeMainImageButton.Active = true
+    S.YoutubeMainImageButton.Selectable = true
+    local youtubeArtworkTapConnection
+    youtubeArtworkTapConnection = S.YoutubeMainImageButton.Activated:Connect(function()
+        if not S.YouTubeScreenGui or not S.YouTubeScreenGui.Enabled then return end
+        if S.YouTubeWasDragged then return end
+        setYouTubeControlsVisible(not S.YouTubeControlsVisible)
     end)
+    S.YouTubeArtworkTapConnection = youtubeArtworkTapConnection
     close.Activated:Connect(function()
         S.youtubeModeEnabled=false
         S.YouTubeControlsVisible=false
@@ -2841,20 +3344,10 @@ local function createYouTubeModeGUI()
     end)
     pause.Activated:Connect(function() if S.currentSound then togglePause() end end)
     rewind.Activated:Connect(function()
-        if S.currentSound then
-            local p=math.max(S.currentSound.TimePosition-10,0)
-            S.currentSound.TimePosition=p
-            if S.isPaused then S.pausedTimePosition=p end
-            updateTimeDisplay()
-        end
+        seekMusicBySeconds(-10)
     end)
     forward.Activated:Connect(function()
-        if S.currentSound then
-            local p=math.min(S.currentSound.TimePosition+10,S.currentSound.TimeLength)
-            S.currentSound.TimePosition=p
-            if S.isPaused then S.pausedTimePosition=p end
-            updateTimeDisplay()
-        end
+        seekMusicBySeconds(10)
     end)
     local nextCooldown=false
     nextTrack.Activated:Connect(function()
@@ -2919,11 +3412,14 @@ local function toggleYouTubeMode()
         if not S.YouTubeScreenGui or not S.YouTubeScreenGui.Parent then createYouTubeModeGUI() end
         if S.YoutubeMainImageButton and S.currentPlaylistIndex>0 and S.playlistSongs[S.currentPlaylistIndex] then local song=S.playlistSongs[S.currentPlaylistIndex]; S.YouTubeArtworkLabel.Image=(song.imageAsset and song.imageAsset~="" and song.imageAsset) or (song.imageUrl and song.imageUrl~="" and song.imageUrl) or "" end
         S.YouTubeScreenGui.Enabled=true; S.ScreenGui.Enabled=false
-        S.YouTubeControlsVisible=true
-        for _,b in ipairs(S.YouTubeControls or {}) do
-            b.Visible=true; b.Active=true; b.Selectable=true
-            b.ImageTransparency=0; b.BackgroundTransparency=0.15
+        -- Start with artwork unobstructed; tapping the image reveals controls.
+        if S.YouTubeControls then
+            for _,b in ipairs(S.YouTubeControls) do
+                b.Visible=false; b.Active=false; b.Selectable=false
+                b.ImageTransparency=1; b.BackgroundTransparency=1
+            end
         end
+        S.YouTubeControlsVisible=false
         if S.YouTubeModeToggle then S.YouTubeModeToggle.Text="ON"; S.YouTubeModeToggle.BackgroundColor3=Color3.fromRGB(80,180,80) end
     else
         S.YouTubeControlsVisible=false
@@ -3170,6 +3666,9 @@ end
 
 local function muteOneGameSoundGroup(group)
     if not S.isGameMuted or not group or not group:IsA("SoundGroup") then return end
+    -- Never mute the dedicated group used by this music player, even if the
+    -- game-mute toggle is enabled before the first track starts.
+    if group == S.MusicPlayerSoundGroup then return end
     local ownGroup
     pcall(function() if S.currentSound then ownGroup = S.currentSound.SoundGroup end end)
     if ownGroup == group then return end
@@ -3186,11 +3685,12 @@ local function muteOneGameSoundGroup(group)
 end
 
 local function setGameMuted(shouldMute)
-    S.isGameMuted = shouldMute == true
-    -- Persist the toggle before touching game audio so a queued Auto Execute
-    -- launch can restore the same mute state and original volume references.
-    pcall(function() sharedExecutionEnv.__BRO_MP3_GAME_MUTED = S.isGameMuted end)
-    if S.isGameMuted then
+    shouldMute = shouldMute == true
+    S.isGameMuted = shouldMute
+    pcall(function() sharedExecutionEnv.__BRO_MP3_GAME_MUTED = shouldMute end)
+
+    if shouldMute then
+        -- Capture original values once, then mute existing and newly-created game audio.
         for _, obj in ipairs(game:GetDescendants()) do
             if obj:IsA("Sound") then
                 muteOneGameSound(obj)
@@ -3211,6 +3711,7 @@ local function setGameMuted(shouldMute)
             pcall(function() sharedExecutionEnv.__BRO_MP3_GAME_SOUND_ADDED_CONNECTION = S.gameSoundAddedConnection end)
         end
     else
+        -- Stop future muting and disconnect every watcher before restoring volumes.
         if S.gameSoundAddedConnection then
             pcall(function() S.gameSoundAddedConnection:Disconnect() end)
             S.gameSoundAddedConnection = nil
@@ -3219,23 +3720,33 @@ local function setGameMuted(shouldMute)
         for instance, connection in pairs(S.mutedVolumeConnections or {}) do
             pcall(function() connection:Disconnect() end)
         end
-        table.clear(S.mutedVolumeConnections)
-        for sound, originalVolume in pairs(S.gameSoundsMuted) do
-            pcall(function()
-                if sound and sound.Parent and not isOwnMusicPlayerSound(sound) then sound.Volume = originalVolume end
-            end)
-        end
-        table.clear(S.gameSoundsMuted)
+        table.clear(S.mutedVolumeConnections or {})
+
+        S.muteVolumeWriteGuard = S.muteVolumeWriteGuard or {}
+        -- Restore group levels first, then each Sound's own level. This handles games
+        -- that control ambience/music through SoundGroups as well as direct Sound.Volume.
         for group, originalVolume in pairs(S.gameSoundGroupsMuted or {}) do
-            pcall(function() if group and group.Parent then group.Volume = originalVolume end end)
+            if group and group.Parent then
+                S.muteVolumeWriteGuard[group] = true
+                pcall(function() group.Volume = originalVolume end)
+                S.muteVolumeWriteGuard[group] = nil
+            end
         end
-        table.clear(S.gameSoundGroupsMuted)
-        S.muteVolumeWriteGuard = {}
+        for sound, originalVolume in pairs(S.gameSoundsMuted or {}) do
+            if sound and sound.Parent and not isOwnMusicPlayerSound(sound) then
+                S.muteVolumeWriteGuard[sound] = true
+                pcall(function() sound.Volume = originalVolume end)
+                S.muteVolumeWriteGuard[sound] = nil
+            end
+        end
+        table.clear(S.gameSoundsMuted or {})
+        table.clear(S.gameSoundGroupsMuted or {})
+        table.clear(S.muteVolumeWriteGuard)
     end
 
     local theme = S.themes and (S.themes[S.currentTheme] or S.themes["Default"]) or nil
     if S.MuteToggle then
-        if S.isGameMuted then
+        if shouldMute then
             updateTranslatableText(S.MuteToggle, "🔊 UNMUTE")
             S.MuteToggle.BackgroundColor3 = (theme and theme.muteOnColor) or Color3.fromRGB(80,180,80)
         else
@@ -3290,13 +3801,13 @@ local function createMainGUI()
     S.musicStats = S.musicStats or {}
 
     print("[MusicPlayer] Creating main GUI...")
-    S.ScreenGui=Instance.new("ScreenGui"); S.ScreenGui.Name="MusicPlayerGUI"; S.ScreenGui.ResetOnSpawn=false; S.ScreenGui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling; S.ScreenGui.Parent=GUI_PARENT; S.ScreenGui.Enabled=false
-    S.MainFrame=Instance.new("Frame"); S.MainFrame.Size=UDim2.new(0,400,0,345); S.MainFrame.Position=UDim2.new(0.5,-200,0.5,-172); S.MainFrame.BackgroundColor3=Color3.fromRGB(40,40,40); S.MainFrame.BorderSizePixel=0; S.MainFrame.Active=true; S.MainFrame.Draggable=false; S.MainFrame.Parent=S.ScreenGui; Instance.new("UICorner",S.MainFrame).CornerRadius=UDim.new(0,10)
+    S.ScreenGui=Instance.new("ScreenGui"); S.ScreenGui.Name="MusicPlayerGUI"; S.ScreenGui.ResetOnSpawn=false; S.ScreenGui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling; S.ScreenGui.DisplayOrder=100; S.ScreenGui.Parent=GUI_PARENT; S.ScreenGui.Enabled=false
+    S.MainFrame=Instance.new("Frame"); S.MainFrame.Size=UDim2.new(0,400,0,345); S.MainFrame.Position=UDim2.new(0.5,-200,0.5,-172); S.MainFrame.BackgroundColor3=Color3.fromRGB(40,40,40); S.MainFrame.BorderSizePixel=0; S.MainFrame.Active=true; S.MainFrame.Draggable=false; S.MainFrame.ClipsDescendants=false; S.MainFrame.Parent=S.ScreenGui; Instance.new("UICorner",S.MainFrame).CornerRadius=UDim.new(0,10)
     S.OutlineFrame=Instance.new("Frame"); S.OutlineFrame.Size=UDim2.new(1,6,1,6); S.OutlineFrame.Position=UDim2.new(0,-3,0,-3); S.OutlineFrame.BackgroundColor3=Color3.fromRGB(40,40,40); S.OutlineFrame.BorderSizePixel=0; S.OutlineFrame.ZIndex=0; S.OutlineFrame.Parent=S.MainFrame; Instance.new("UICorner",S.OutlineFrame).CornerRadius=UDim.new(0,12)
     S.UIStroke=Instance.new("UIStroke"); S.UIStroke.Thickness=3; S.UIStroke.Color=Color3.fromRGB(80,80,80); S.UIStroke.Parent=S.OutlineFrame
     spawn(function() local i=1; while S.UIStroke and S.UIStroke.Parent do local cl=(S.currentTheme=="Neon Light") and {Color3.fromRGB(0,220,255),Color3.fromRGB(165,105,255)} or ((S.currentTheme=="Astro") and {Color3.fromRGB(0,238,255),Color3.fromRGB(165,80,255),Color3.fromRGB(255,70,220),Color3.fromRGB(80,110,255)} or {Color3.fromRGB(255,50,50),Color3.fromRGB(255,150,50),Color3.fromRGB(255,255,50),Color3.fromRGB(50,255,50),Color3.fromRGB(50,150,255),Color3.fromRGB(150,50,255),Color3.fromRGB(255,50,255)}); if i>#cl then i=1 end; TweenService:Create(S.UIStroke,TweenInfo.new(2),{Color=cl[i]}):Play(); i=i+1; wait(2) end end)
     
-    S.TitleBar=Instance.new("Frame"); S.TitleBar.Size=UDim2.new(1,0,0,35); S.TitleBar.BackgroundColor3=Color3.fromRGB(30,30,30); S.TitleBar.BorderSizePixel=0; S.TitleBar.ZIndex=5; S.TitleBar.Parent=S.MainFrame; Instance.new("UICorner",S.TitleBar).CornerRadius=UDim.new(0,10)
+    S.TitleBar=Instance.new("Frame"); S.TitleBar.Size=UDim2.new(1,0,0,35); S.TitleBar.BackgroundColor3=Color3.fromRGB(30,30,30); S.TitleBar.BorderSizePixel=0; S.TitleBar.ZIndex=50; S.TitleBar.ClipsDescendants=false; S.TitleBar.Parent=S.MainFrame; Instance.new("UICorner",S.TitleBar).CornerRadius=UDim.new(0,10)
     S.TitleText=Instance.new("TextLabel"); S.TitleText.Size=UDim2.new(0,200,1,0); S.TitleText.Position=UDim2.new(0,15,0,0); S.TitleText.BackgroundTransparency=1; S.TitleText.Text="GitHub MP3 Player"; S.TitleText.TextColor3=Color3.fromRGB(255,255,255); S.TitleText.TextXAlignment=Enum.TextXAlignment.Left; S.TitleText.Font=Enum.Font.GothamBold; S.TitleText.TextSize=16; S.TitleText.Parent=S.TitleBar
     -- Only the title area drags the main window; playlist/search/settings clicks no longer move the GUI.
     local mainDrag=false
@@ -3335,7 +3846,9 @@ local function createMainGUI()
     local settingsTabBtn=Instance.new("TextButton"); settingsTabBtn.Size=UDim2.new(1/3,0,0,28); settingsTabBtn.Position=UDim2.new(0,0,0,1); settingsTabBtn.BackgroundColor3=Color3.fromRGB(100,150,255); settingsTabBtn.BorderSizePixel=0; settingsTabBtn.Text="⚙ Settings"; settingsTabBtn.TextColor3=Color3.fromRGB(255,255,255); settingsTabBtn.Font=Enum.Font.GothamBold; settingsTabBtn.TextSize=11; settingsTabBtn.Parent=S.SettingsPanel; settingsTabBtn.ZIndex=11; Instance.new("UICorner",settingsTabBtn).CornerRadius=UDim.new(0,5)
     local playingTabBtn=Instance.new("TextButton"); playingTabBtn.Size=UDim2.new(1/3,0,0,28); playingTabBtn.Position=UDim2.new(1/3,0,0,1); playingTabBtn.BackgroundColor3=Color3.fromRGB(60,60,70); playingTabBtn.BorderSizePixel=0; playingTabBtn.Text="🎵 Playing"; playingTabBtn.TextColor3=Color3.fromRGB(255,255,255); playingTabBtn.Font=Enum.Font.GothamBold; playingTabBtn.TextSize=11; playingTabBtn.Parent=S.SettingsPanel; playingTabBtn.ZIndex=11; Instance.new("UICorner",playingTabBtn).CornerRadius=UDim.new(0,5)
     
-    S.SettingsScrollFrame=Instance.new("ScrollingFrame"); S.SettingsScrollFrame.Size=UDim2.new(1,-5,1,-35); S.SettingsScrollFrame.Position=UDim2.new(0,0,0,33); S.SettingsScrollFrame.BackgroundTransparency=1; S.SettingsScrollFrame.BorderSizePixel=0; S.SettingsScrollFrame.ScrollBarThickness=5; S.SettingsScrollFrame.CanvasSize=UDim2.new(0,0,0,500); S.SettingsScrollFrame.Parent=S.SettingsPanel
+    -- Auto Execute is pinned beneath the tabs so it is immediately discoverable.
+    -- The remaining settings keep their own scrolling area below this fixed row.
+    S.SettingsScrollFrame=Instance.new("ScrollingFrame"); S.SettingsScrollFrame.Size=UDim2.new(1,-5,1,-37); S.SettingsScrollFrame.Position=UDim2.new(0,0,0,35); S.SettingsScrollFrame.BackgroundTransparency=1; S.SettingsScrollFrame.BorderSizePixel=0; S.SettingsScrollFrame.ScrollBarThickness=5; S.SettingsScrollFrame.CanvasSize=UDim2.new(0,0,0,500); S.SettingsScrollFrame.Parent=S.SettingsPanel
     
     local yPos=5; local tl=Instance.new("TextLabel"); tl.Size=UDim2.new(0,120,0,25); tl.Position=UDim2.new(0,15,0,yPos); tl.BackgroundTransparency=1; tl.Text="Theme:"; tl.TextColor3=Color3.fromRGB(220,220,230); tl.TextXAlignment=Enum.TextXAlignment.Left; tl.Font=Enum.Font.GothamBold; tl.TextSize=13; tl.Parent=S.SettingsScrollFrame; yPos=yPos+30
     local td=Instance.new("TextButton"); td.Size=UDim2.new(1,-30,0,30); td.Position=UDim2.new(0,15,0,yPos); td.BackgroundColor3=Color3.fromRGB(60,60,70); td.BorderSizePixel=0; td.Text=S.currentTheme.." ▼"; td.TextColor3=Color3.fromRGB(255,255,255); td.Font=Enum.Font.GothamBold; td.TextSize=13; td.Parent=S.SettingsScrollFrame; Instance.new("UICorner",td).CornerRadius=UDim.new(0,6); yPos=yPos+35
@@ -3352,7 +3865,7 @@ local function createMainGUI()
     S.RememberKeyToggle.MouseButton1Click:Connect(function() S.rememberKeyEnabled=not S.rememberKeyEnabled; updateRememberKeyToggle(); if S.rememberKeyEnabled then if S.isKeyCorrect then saveKeyState() end else deleteKeyFile() end end)
     local SavePlaylistLabel=Instance.new("TextLabel"); SavePlaylistLabel.Size=UDim2.new(0,200,0,25); SavePlaylistLabel.Position=UDim2.new(0,15,0,yPos+75); SavePlaylistLabel.BackgroundTransparency=1; SavePlaylistLabel.Text="Save Playlist:"; SavePlaylistLabel.TextColor3=Color3.fromRGB(220,220,230); SavePlaylistLabel.TextXAlignment=Enum.TextXAlignment.Left; SavePlaylistLabel.Font=Enum.Font.GothamBold; SavePlaylistLabel.TextSize=13; SavePlaylistLabel.Parent=S.SettingsScrollFrame
     S.SavePlaylistToggle=Instance.new("TextButton"); S.SavePlaylistToggle.Size=UDim2.new(0,60,0,28); S.SavePlaylistToggle.Position=UDim2.new(0,220,0,yPos+75); S.SavePlaylistToggle.BorderSizePixel=0; S.SavePlaylistToggle.Font=Enum.Font.GothamBold; S.SavePlaylistToggle.TextSize=12; S.SavePlaylistToggle.TextColor3=Color3.fromRGB(255,255,255); S.SavePlaylistToggle.Parent=S.SettingsScrollFrame; Instance.new("UICorner",S.SavePlaylistToggle).CornerRadius=UDim.new(0,6)
-    S.ResetPlaylistButton=Instance.new("TextButton"); S.ResetPlaylistButton.Size=UDim2.new(0,110,0,28); S.ResetPlaylistButton.Position=UDim2.new(0,285,0,yPos+75); S.ResetPlaylistButton.BorderSizePixel=0; S.ResetPlaylistButton.BackgroundColor3=Color3.fromRGB(100,100,105); S.ResetPlaylistButton.Font=Enum.Font.GothamBold; S.ResetPlaylistButton.TextSize=11; S.ResetPlaylistButton.TextColor3=Color3.fromRGB(255,255,255); S.ResetPlaylistButton.Text="LOCKED"; S.ResetPlaylistButton.Parent=S.SettingsScrollFrame; Instance.new("UICorner",S.ResetPlaylistButton).CornerRadius=UDim.new(0,6)
+    S.ResetPlaylistButton=Instance.new("TextButton"); S.ResetPlaylistButton.Size=UDim2.new(0,84,0,28); S.ResetPlaylistButton.Position=UDim2.new(0,285,0,yPos+75); S.ResetPlaylistButton.BorderSizePixel=0; S.ResetPlaylistButton.BackgroundColor3=Color3.fromRGB(100,100,105); S.ResetPlaylistButton.Font=Enum.Font.GothamBold; S.ResetPlaylistButton.TextSize=9; S.ResetPlaylistButton.TextTruncate=Enum.TextTruncate.AtEnd; S.ResetPlaylistButton.ClipsDescendants=true; S.ResetPlaylistButton.TextColor3=Color3.fromRGB(255,255,255); S.ResetPlaylistButton.Text="LOCKED"; S.ResetPlaylistButton.Parent=S.SettingsScrollFrame; Instance.new("UICorner",S.ResetPlaylistButton).CornerRadius=UDim.new(0,6)
     S.SavePlaylistToggle.MouseButton1Click:Connect(function()
         if not S.isKeyCorrect then showNotification("Playlist","🔒 Enter the key first!",2); updateSavePlaylistToggle(); return end
         S.savePlaylistEnabled=not S.savePlaylistEnabled
@@ -3374,27 +3887,84 @@ local function createMainGUI()
         updatePlaylistDisplay()
         showNotification("Playlist","↩ Playlist order reset!",2)
     end)
-    local SliderColorLabel=Instance.new("TextLabel"); SliderColorLabel.Size=UDim2.new(0,200,0,25); SliderColorLabel.Position=UDim2.new(0,15,0,yPos+110); SliderColorLabel.BackgroundTransparency=1; SliderColorLabel.Text="Slider Color:"; SliderColorLabel.TextColor3=Color3.fromRGB(220,220,230); SliderColorLabel.TextXAlignment=Enum.TextXAlignment.Left; SliderColorLabel.Font=Enum.Font.GothamBold; SliderColorLabel.TextSize=13; SliderColorLabel.Parent=S.SettingsScrollFrame
-    S.SliderColorToggle=Instance.new("TextButton"); S.SliderColorToggle.Size=UDim2.new(0,60,0,28); S.SliderColorToggle.Position=UDim2.new(0,220,0,yPos+110); S.SliderColorToggle.BorderSizePixel=0; S.SliderColorToggle.Font=Enum.Font.GothamBold; S.SliderColorToggle.TextSize=12; S.SliderColorToggle.TextColor3=Color3.fromRGB(255,255,255); S.SliderColorToggle.Parent=S.SettingsScrollFrame; Instance.new("UICorner",S.SliderColorToggle).CornerRadius=UDim.new(0,6)
+    S.ClearDebugConsoleLabel=Instance.new("TextLabel")
+    S.ClearDebugConsoleLabel.Name="ClearDebugConsoleLabel"
+    S.ClearDebugConsoleLabel.Size=UDim2.new(0,195,0,28)
+    S.ClearDebugConsoleLabel.Position=UDim2.new(0,15,0,yPos+108)
+    S.ClearDebugConsoleLabel.BackgroundTransparency=1
+    S.ClearDebugConsoleLabel.Text="Clear Debug+Console.txt"
+    S.ClearDebugConsoleLabel.TextColor3=Color3.fromRGB(220,220,230)
+    S.ClearDebugConsoleLabel.Font=Enum.Font.GothamBold
+    S.ClearDebugConsoleLabel.TextSize=11
+    S.ClearDebugConsoleLabel.TextXAlignment=Enum.TextXAlignment.Left
+    S.ClearDebugConsoleLabel.Parent=S.SettingsScrollFrame
+
+    S.ClearDebugConsoleButton=Instance.new("TextButton")
+    S.ClearDebugConsoleButton.Name="ClearDebugConsoleButton"
+    S.ClearDebugConsoleButton.Size=UDim2.new(0,60,0,28)
+    S.ClearDebugConsoleButton.Position=UDim2.new(0,220,0,yPos+108)
+    S.ClearDebugConsoleButton.BackgroundColor3=Color3.fromRGB(180,80,80)
+    S.ClearDebugConsoleButton.BorderSizePixel=0
+    S.ClearDebugConsoleButton.Text="Clear"
+    S.ClearDebugConsoleButton.TextColor3=Color3.fromRGB(255,255,255)
+    S.ClearDebugConsoleButton.Font=Enum.Font.GothamBold
+    S.ClearDebugConsoleButton.TextSize=11
+    S.ClearDebugConsoleButton.Parent=S.SettingsScrollFrame
+    Instance.new("UICorner",S.ClearDebugConsoleButton).CornerRadius=UDim.new(0,6)
+    S.ClearDebugConsoleButton.Activated:Connect(function()
+        local cleared = 0
+        local failures = {}
+        local function clearTextFile(path)
+            if type(isfile) == "function" and not isfile(path) then return end
+            local ok, err = pcall(function()
+                if type(writefile) ~= "function" then error("Executor file writing is unavailable") end
+                writefile(path, "")
+            end)
+            if ok then cleared = cleared + 1 else table.insert(failures, tostring(path) .. ": " .. tostring(err)) end
+        end
+        clearTextFile(DEBUG_FILE)
+        -- Clear the persistent Console.txt file and every timestamped .txt
+        -- export created by the Console tab. Do not clear live in-app entries.
+        clearTextFile(MUSIC_FOLDER .. "/Console.txt")
+        local consoleFolder = MUSIC_FOLDER .. "/ConsoleLogs"
+        if type(listfiles) == "function" then
+            local listOk, paths = pcall(function() return listfiles(consoleFolder) end)
+            if listOk and type(paths) == "table" then
+                for _, path in ipairs(paths) do
+                    local normalized = tostring(path):gsub("\\", "/")
+                    if string.lower(normalized):match("%.txt$") then clearTextFile(normalized) end
+                end
+            elseif not listOk then
+                table.insert(failures, "ConsoleLogs: " .. tostring(paths))
+            end
+        end
+        if #failures == 0 then
+            showNotification("Clear", "Cleared Debug.txt and saved Console .txt files. Live Console entries were kept.", 3)
+        else
+            showNotification("Clear", "Some files could not be cleared: " .. table.concat(failures, " | "), 5)
+        end
+    end)
+    local SliderColorLabel=Instance.new("TextLabel"); SliderColorLabel.Size=UDim2.new(0,200,0,25); SliderColorLabel.Position=UDim2.new(0,15,0,yPos+145); SliderColorLabel.BackgroundTransparency=1; SliderColorLabel.Text="Slider Color:"; SliderColorLabel.TextColor3=Color3.fromRGB(220,220,230); SliderColorLabel.TextXAlignment=Enum.TextXAlignment.Left; SliderColorLabel.Font=Enum.Font.GothamBold; SliderColorLabel.TextSize=13; SliderColorLabel.Parent=S.SettingsScrollFrame
+    S.SliderColorToggle=Instance.new("TextButton"); S.SliderColorToggle.Size=UDim2.new(0,60,0,28); S.SliderColorToggle.Position=UDim2.new(0,220,0,yPos+145); S.SliderColorToggle.BorderSizePixel=0; S.SliderColorToggle.Font=Enum.Font.GothamBold; S.SliderColorToggle.TextSize=12; S.SliderColorToggle.TextColor3=Color3.fromRGB(255,255,255); S.SliderColorToggle.Parent=S.SettingsScrollFrame; Instance.new("UICorner",S.SliderColorToggle).CornerRadius=UDim.new(0,6)
     S.SliderColorToggle.MouseButton1Click:Connect(function() S.timeSliderBlue=not S.timeSliderBlue; updateSliderColors(); updateSliderColorToggle(); if S.saveThemeEnabled then saveSettings() end end)
-    local MiniPlayLabel=Instance.new("TextLabel"); MiniPlayLabel.Size=UDim2.new(0,200,0,25); MiniPlayLabel.Position=UDim2.new(0,15,0,yPos+145); MiniPlayLabel.BackgroundTransparency=1; MiniPlayLabel.Text="Mini Play Mode:"; MiniPlayLabel.TextColor3=Color3.fromRGB(220,220,230); MiniPlayLabel.TextXAlignment=Enum.TextXAlignment.Left; MiniPlayLabel.Font=Enum.Font.GothamBold; MiniPlayLabel.TextSize=13; MiniPlayLabel.Parent=S.SettingsScrollFrame
-    S.MiniPlayToggle=Instance.new("TextButton"); S.MiniPlayToggle.Size=UDim2.new(0,60,0,28); S.MiniPlayToggle.Position=UDim2.new(0,220,0,yPos+145); S.MiniPlayToggle.BorderSizePixel=0; S.MiniPlayToggle.Font=Enum.Font.GothamBold; S.MiniPlayToggle.TextSize=12; S.MiniPlayToggle.TextColor3=Color3.fromRGB(255,255,255); S.MiniPlayToggle.Parent=S.SettingsScrollFrame; Instance.new("UICorner",S.MiniPlayToggle).CornerRadius=UDim.new(0,6)
-    local ExtraMiniLabel=Instance.new("TextLabel"); ExtraMiniLabel.Size=UDim2.new(0,200,0,25); ExtraMiniLabel.Position=UDim2.new(0,15,0,yPos+180); ExtraMiniLabel.BackgroundTransparency=1; ExtraMiniLabel.Text="Extra Mini Mode:"; ExtraMiniLabel.TextColor3=Color3.fromRGB(220,220,230); ExtraMiniLabel.TextXAlignment=Enum.TextXAlignment.Left; ExtraMiniLabel.Font=Enum.Font.GothamBold; ExtraMiniLabel.TextSize=13; ExtraMiniLabel.Parent=S.SettingsScrollFrame
-    S.ExtraMiniToggle=Instance.new("TextButton"); S.ExtraMiniToggle.Size=UDim2.new(0,60,0,28); S.ExtraMiniToggle.Position=UDim2.new(0,220,0,yPos+180); S.ExtraMiniToggle.BorderSizePixel=0; S.ExtraMiniToggle.Font=Enum.Font.GothamBold; S.ExtraMiniToggle.TextSize=12; S.ExtraMiniToggle.TextColor3=Color3.fromRGB(255,255,255); S.ExtraMiniToggle.Parent=S.SettingsScrollFrame; Instance.new("UICorner",S.ExtraMiniToggle).CornerRadius=UDim.new(0,6)
+    local MiniPlayLabel=Instance.new("TextLabel"); MiniPlayLabel.Size=UDim2.new(0,200,0,25); MiniPlayLabel.Position=UDim2.new(0,15,0,yPos+180); MiniPlayLabel.BackgroundTransparency=1; MiniPlayLabel.Text="Mini Play Mode:"; MiniPlayLabel.TextColor3=Color3.fromRGB(220,220,230); MiniPlayLabel.TextXAlignment=Enum.TextXAlignment.Left; MiniPlayLabel.Font=Enum.Font.GothamBold; MiniPlayLabel.TextSize=13; MiniPlayLabel.Parent=S.SettingsScrollFrame
+    S.MiniPlayToggle=Instance.new("TextButton"); S.MiniPlayToggle.Size=UDim2.new(0,60,0,28); S.MiniPlayToggle.Position=UDim2.new(0,220,0,yPos+180); S.MiniPlayToggle.BorderSizePixel=0; S.MiniPlayToggle.Font=Enum.Font.GothamBold; S.MiniPlayToggle.TextSize=12; S.MiniPlayToggle.TextColor3=Color3.fromRGB(255,255,255); S.MiniPlayToggle.Parent=S.SettingsScrollFrame; Instance.new("UICorner",S.MiniPlayToggle).CornerRadius=UDim.new(0,6)
+    local ExtraMiniLabel=Instance.new("TextLabel"); ExtraMiniLabel.Size=UDim2.new(0,200,0,25); ExtraMiniLabel.Position=UDim2.new(0,15,0,yPos+215); ExtraMiniLabel.BackgroundTransparency=1; ExtraMiniLabel.Text="Extra Mini Mode:"; ExtraMiniLabel.TextColor3=Color3.fromRGB(220,220,230); ExtraMiniLabel.TextXAlignment=Enum.TextXAlignment.Left; ExtraMiniLabel.Font=Enum.Font.GothamBold; ExtraMiniLabel.TextSize=13; ExtraMiniLabel.Parent=S.SettingsScrollFrame
+    S.ExtraMiniToggle=Instance.new("TextButton"); S.ExtraMiniToggle.Size=UDim2.new(0,60,0,28); S.ExtraMiniToggle.Position=UDim2.new(0,220,0,yPos+215); S.ExtraMiniToggle.BorderSizePixel=0; S.ExtraMiniToggle.Font=Enum.Font.GothamBold; S.ExtraMiniToggle.TextSize=12; S.ExtraMiniToggle.TextColor3=Color3.fromRGB(255,255,255); S.ExtraMiniToggle.Parent=S.SettingsScrollFrame; Instance.new("UICorner",S.ExtraMiniToggle).CornerRadius=UDim.new(0,6)
     S.ExtraMiniToggle.Activated:Connect(function() toggleExtraMiniMode() end)
-    local YouTubeModeLabel=Instance.new("TextLabel"); YouTubeModeLabel.Size=UDim2.new(0,200,0,25); YouTubeModeLabel.Position=UDim2.new(0,15,0,yPos+215); YouTubeModeLabel.BackgroundTransparency=1; YouTubeModeLabel.Text="YouTube Mode:"; YouTubeModeLabel.TextColor3=Color3.fromRGB(220,220,230); YouTubeModeLabel.TextXAlignment=Enum.TextXAlignment.Left; YouTubeModeLabel.Font=Enum.Font.GothamBold; YouTubeModeLabel.TextSize=13; YouTubeModeLabel.Parent=S.SettingsScrollFrame
-    S.YouTubeModeToggle=Instance.new("TextButton"); S.YouTubeModeToggle.Size=UDim2.new(0,60,0,28); S.YouTubeModeToggle.Position=UDim2.new(0,220,0,yPos+215); S.YouTubeModeToggle.BorderSizePixel=0; S.YouTubeModeToggle.Font=Enum.Font.GothamBold; S.YouTubeModeToggle.TextSize=12; S.YouTubeModeToggle.TextColor3=Color3.fromRGB(255,255,255); S.YouTubeModeToggle.Text=S.isKeyCorrect and "OFF" or "LOCKED"; S.YouTubeModeToggle.BackgroundColor3=Color3.fromRGB(180,80,80); S.YouTubeModeToggle.Parent=S.SettingsScrollFrame; Instance.new("UICorner",S.YouTubeModeToggle).CornerRadius=UDim.new(0,6)
+    local YouTubeModeLabel=Instance.new("TextLabel"); YouTubeModeLabel.Size=UDim2.new(0,200,0,25); YouTubeModeLabel.Position=UDim2.new(0,15,0,yPos+250); YouTubeModeLabel.BackgroundTransparency=1; YouTubeModeLabel.Text="YouTube Mode:"; YouTubeModeLabel.TextColor3=Color3.fromRGB(220,220,230); YouTubeModeLabel.TextXAlignment=Enum.TextXAlignment.Left; YouTubeModeLabel.Font=Enum.Font.GothamBold; YouTubeModeLabel.TextSize=13; YouTubeModeLabel.Parent=S.SettingsScrollFrame
+    S.YouTubeModeToggle=Instance.new("TextButton"); S.YouTubeModeToggle.Size=UDim2.new(0,60,0,28); S.YouTubeModeToggle.Position=UDim2.new(0,220,0,yPos+250); S.YouTubeModeToggle.BorderSizePixel=0; S.YouTubeModeToggle.Font=Enum.Font.GothamBold; S.YouTubeModeToggle.TextSize=12; S.YouTubeModeToggle.TextColor3=Color3.fromRGB(255,255,255); S.YouTubeModeToggle.Text=S.isKeyCorrect and "OFF" or "LOCKED"; S.YouTubeModeToggle.BackgroundColor3=Color3.fromRGB(180,80,80); S.YouTubeModeToggle.Parent=S.SettingsScrollFrame; Instance.new("UICorner",S.YouTubeModeToggle).CornerRadius=UDim.new(0,6)
     registerForTranslation(YouTubeModeLabel,"YouTube Mode:")
-    local KeybindLabel=Instance.new("TextLabel"); KeybindLabel.Size=UDim2.new(0,200,0,25); KeybindLabel.Position=UDim2.new(0,15,0,yPos+250); KeybindLabel.BackgroundTransparency=1; KeybindLabel.Text="Keybinds:"; KeybindLabel.TextColor3=Color3.fromRGB(220,220,230); KeybindLabel.TextXAlignment=Enum.TextXAlignment.Left; KeybindLabel.Font=Enum.Font.GothamBold; KeybindLabel.TextSize=13; KeybindLabel.Parent=S.SettingsScrollFrame
-    S.KeybindToggle=Instance.new("TextButton"); S.KeybindToggle.Size=UDim2.new(0,60,0,28); S.KeybindToggle.Position=UDim2.new(0,220,0,yPos+250); S.KeybindToggle.BorderSizePixel=0; S.KeybindToggle.Font=Enum.Font.GothamBold; S.KeybindToggle.TextSize=12; S.KeybindToggle.TextColor3=Color3.fromRGB(255,255,255); S.KeybindToggle.Parent=S.SettingsScrollFrame; Instance.new("UICorner",S.KeybindToggle).CornerRadius=UDim.new(0,6)
+    local KeybindLabel=Instance.new("TextLabel"); KeybindLabel.Size=UDim2.new(0,200,0,25); KeybindLabel.Position=UDim2.new(0,15,0,yPos+285); KeybindLabel.BackgroundTransparency=1; KeybindLabel.Text="Keybinds:"; KeybindLabel.TextColor3=Color3.fromRGB(220,220,230); KeybindLabel.TextXAlignment=Enum.TextXAlignment.Left; KeybindLabel.Font=Enum.Font.GothamBold; KeybindLabel.TextSize=13; KeybindLabel.Parent=S.SettingsScrollFrame
+    S.KeybindToggle=Instance.new("TextButton"); S.KeybindToggle.Size=UDim2.new(0,60,0,28); S.KeybindToggle.Position=UDim2.new(0,220,0,yPos+285); S.KeybindToggle.BorderSizePixel=0; S.KeybindToggle.Font=Enum.Font.GothamBold; S.KeybindToggle.TextSize=12; S.KeybindToggle.TextColor3=Color3.fromRGB(255,255,255); S.KeybindToggle.Parent=S.SettingsScrollFrame; Instance.new("UICorner",S.KeybindToggle).CornerRadius=UDim.new(0,6)
     S.KeybindToggle.MouseButton1Click:Connect(function() S.keybindEnabled=not S.keybindEnabled; updateKeybindToggle(); saveSettings(); setupKeybind() end)
     
-    local AutoTranslateLabel=Instance.new("TextLabel"); AutoTranslateLabel.Size=UDim2.new(0,200,0,25); AutoTranslateLabel.Position=UDim2.new(0,15,0,yPos+285); AutoTranslateLabel.BackgroundTransparency=1; AutoTranslateLabel.Text="Auto Translate:"; AutoTranslateLabel.TextColor3=Color3.fromRGB(220,220,230); AutoTranslateLabel.TextXAlignment=Enum.TextXAlignment.Left; AutoTranslateLabel.Font=Enum.Font.GothamBold; AutoTranslateLabel.TextSize=13; AutoTranslateLabel.Parent=S.SettingsScrollFrame
-    S.AutoTranslateToggle=Instance.new("TextButton"); S.AutoTranslateToggle.Size=UDim2.new(0,60,0,28); S.AutoTranslateToggle.Position=UDim2.new(0,220,0,yPos+285); S.AutoTranslateToggle.BorderSizePixel=0; S.AutoTranslateToggle.Font=Enum.Font.GothamBold; S.AutoTranslateToggle.TextSize=12; S.AutoTranslateToggle.TextColor3=Color3.fromRGB(255,255,255); S.AutoTranslateToggle.Parent=S.SettingsScrollFrame; Instance.new("UICorner",S.AutoTranslateToggle).CornerRadius=UDim.new(0,6)
+    local AutoTranslateLabel=Instance.new("TextLabel"); AutoTranslateLabel.Size=UDim2.new(0,200,0,25); AutoTranslateLabel.Position=UDim2.new(0,15,0,yPos+320); AutoTranslateLabel.BackgroundTransparency=1; AutoTranslateLabel.Text="Auto Translate:"; AutoTranslateLabel.TextColor3=Color3.fromRGB(220,220,230); AutoTranslateLabel.TextXAlignment=Enum.TextXAlignment.Left; AutoTranslateLabel.Font=Enum.Font.GothamBold; AutoTranslateLabel.TextSize=13; AutoTranslateLabel.Parent=S.SettingsScrollFrame
+    S.AutoTranslateToggle=Instance.new("TextButton"); S.AutoTranslateToggle.Size=UDim2.new(0,60,0,28); S.AutoTranslateToggle.Position=UDim2.new(0,220,0,yPos+320); S.AutoTranslateToggle.BorderSizePixel=0; S.AutoTranslateToggle.Font=Enum.Font.GothamBold; S.AutoTranslateToggle.TextSize=12; S.AutoTranslateToggle.TextColor3=Color3.fromRGB(255,255,255); S.AutoTranslateToggle.Parent=S.SettingsScrollFrame; Instance.new("UICorner",S.AutoTranslateToggle).CornerRadius=UDim.new(0,6)
     S.AutoTranslateToggle.MouseButton1Click:Connect(function() toggleAutoTranslate() end)
 
-    local AutoExecuteLabel=Instance.new("TextLabel"); AutoExecuteLabel.Size=UDim2.new(0,200,0,25); AutoExecuteLabel.Position=UDim2.new(0,15,0,yPos+320); AutoExecuteLabel.BackgroundTransparency=1; AutoExecuteLabel.Text="Auto Execute:"; AutoExecuteLabel.TextColor3=Color3.fromRGB(220,220,230); AutoExecuteLabel.TextXAlignment=Enum.TextXAlignment.Left; AutoExecuteLabel.Font=Enum.Font.GothamBold; AutoExecuteLabel.TextSize=13; AutoExecuteLabel.Parent=S.SettingsScrollFrame
-    S.AutoExecuteToggle=Instance.new("TextButton"); S.AutoExecuteToggle.Size=UDim2.new(0,60,0,28); S.AutoExecuteToggle.Position=UDim2.new(0,220,0,yPos+320); S.AutoExecuteToggle.BorderSizePixel=0; S.AutoExecuteToggle.Font=Enum.Font.GothamBold; S.AutoExecuteToggle.TextSize=12; S.AutoExecuteToggle.TextColor3=Color3.fromRGB(255,255,255); S.AutoExecuteToggle.Parent=S.SettingsScrollFrame; Instance.new("UICorner",S.AutoExecuteToggle).CornerRadius=UDim.new(0,6)
+    local AutoExecuteLabel=Instance.new("TextLabel"); AutoExecuteLabel.Size=UDim2.new(0,200,0,25); AutoExecuteLabel.Position=UDim2.new(0,15,0,yPos+355); AutoExecuteLabel.BackgroundTransparency=1; AutoExecuteLabel.Text="Auto Execute:"; AutoExecuteLabel.TextColor3=Color3.fromRGB(220,220,230); AutoExecuteLabel.TextXAlignment=Enum.TextXAlignment.Left; AutoExecuteLabel.Font=Enum.Font.GothamBold; AutoExecuteLabel.TextSize=13; AutoExecuteLabel.Parent=S.SettingsScrollFrame
+    S.AutoExecuteToggle=Instance.new("TextButton"); S.AutoExecuteToggle.Size=UDim2.new(0,60,0,28); S.AutoExecuteToggle.Position=UDim2.new(0,220,0,yPos+355); S.AutoExecuteToggle.BorderSizePixel=0; S.AutoExecuteToggle.Font=Enum.Font.GothamBold; S.AutoExecuteToggle.TextSize=12; S.AutoExecuteToggle.TextColor3=Color3.fromRGB(255,255,255); S.AutoExecuteToggle.Parent=S.SettingsScrollFrame; Instance.new("UICorner",S.AutoExecuteToggle).CornerRadius=UDim.new(0,6)
     updateAutoExecuteToggle()
     S.AutoExecuteToggle.MouseButton1Click:Connect(function()
         S.autoExecuteEnabled = not S.autoExecuteEnabled
@@ -3409,7 +3979,7 @@ local function createMainGUI()
     
     local AutoHideOffscreenLabel=Instance.new("TextLabel")
     AutoHideOffscreenLabel.Size=UDim2.new(0,200,0,25)
-    AutoHideOffscreenLabel.Position=UDim2.new(0,15,0,yPos+355)
+    AutoHideOffscreenLabel.Position=UDim2.new(0,15,0,yPos+390)
     AutoHideOffscreenLabel.BackgroundTransparency=1
     AutoHideOffscreenLabel.Text="Auto Hide Offscreen (35%):"
     AutoHideOffscreenLabel.TextColor3=Color3.fromRGB(220,220,230)
@@ -3419,7 +3989,7 @@ local function createMainGUI()
     AutoHideOffscreenLabel.Parent=S.SettingsScrollFrame
     S.AutoHideOffscreenToggle=Instance.new("TextButton")
     S.AutoHideOffscreenToggle.Size=UDim2.new(0,60,0,28)
-    S.AutoHideOffscreenToggle.Position=UDim2.new(0,220,0,yPos+355)
+    S.AutoHideOffscreenToggle.Position=UDim2.new(0,220,0,yPos+390)
     S.AutoHideOffscreenToggle.BorderSizePixel=0
     S.AutoHideOffscreenToggle.Font=Enum.Font.GothamBold
     S.AutoHideOffscreenToggle.TextSize=12
@@ -3435,7 +4005,7 @@ local function createMainGUI()
     end)
     local RecommendedDeviceLabel=Instance.new("TextLabel")
     RecommendedDeviceLabel.Size=UDim2.new(1,-30,0,20)
-    RecommendedDeviceLabel.Position=UDim2.new(0,15,0,yPos+387)
+    RecommendedDeviceLabel.Position=UDim2.new(0,15,0,yPos+422)
     RecommendedDeviceLabel.BackgroundTransparency=1
     RecommendedDeviceLabel.Text="Recommended device: iPad"
     RecommendedDeviceLabel.TextColor3=Color3.fromRGB(155,165,190)
@@ -3444,7 +4014,7 @@ local function createMainGUI()
     RecommendedDeviceLabel.TextXAlignment=Enum.TextXAlignment.Left
     RecommendedDeviceLabel.Parent=S.SettingsScrollFrame
 
-    S.SettingsScrollFrame.CanvasSize=UDim2.new(0,0,0,yPos+415)
+    S.SettingsScrollFrame.CanvasSize=UDim2.new(0,0,0,yPos+485)
     
     -- Sound Effects Tab
     S.playingPanel=Instance.new("Frame"); S.playingPanel.Size=UDim2.new(1,0,1,-35); S.playingPanel.Position=UDim2.new(0,0,0,33); S.playingPanel.BackgroundColor3=Color3.fromRGB(35,35,42); S.playingPanel.BorderSizePixel=0; S.playingPanel.Visible=false; S.playingPanel.Parent=S.SettingsPanel; S.playingPanel.ZIndex=11; Instance.new("UICorner",S.playingPanel).CornerRadius=UDim.new(0,6)
@@ -3580,11 +4150,29 @@ local function createMainGUI()
         sharedExecutionEnv.__BRO_MP3_CONSOLE_CONNECTION=LogService.MessageOut:Connect(addConsoleEntry)
     end)
     -- Do not insert a synthetic startup line; the console displays actual client output only.
-    settingsTabBtn.MouseButton1Click:Connect(function() S.playingTabOpen=false; S.SettingsScrollFrame.Visible=true; S.playingPanel.Visible=false; S.PluginPanel.Visible=false; settingsTabBtn.BackgroundColor3=Color3.fromRGB(100,150,255); playingTabBtn.BackgroundColor3=Color3.fromRGB(60,60,70); pluginTabBtn.BackgroundColor3=Color3.fromRGB(60,60,70) end)
-    playingTabBtn.MouseButton1Click:Connect(function() S.playingTabOpen=true; S.SettingsScrollFrame.Visible=false; S.playingPanel.Visible=true; S.PluginPanel.Visible=false; playingTabBtn.BackgroundColor3=Color3.fromRGB(100,150,255); settingsTabBtn.BackgroundColor3=Color3.fromRGB(60,60,70); pluginTabBtn.BackgroundColor3=Color3.fromRGB(60,60,70); if S.playingSongLabel then S.playingSongLabel.Text=S.currentSongName~="" and 'Now Playing: <font color="#ff9944">'..S.currentSongName..'</font>' or 'Now Playing: <font color="#888888">Nothing</font>' end; updateSoundEffectList() end)
-    pluginTabBtn.MouseButton1Click:Connect(function() S.playingTabOpen=false; S.SettingsScrollFrame.Visible=false; S.playingPanel.Visible=false; S.PluginPanel.Visible=true; pluginTabBtn.BackgroundColor3=Color3.fromRGB(100,150,255); settingsTabBtn.BackgroundColor3=Color3.fromRGB(60,60,70); playingTabBtn.BackgroundColor3=Color3.fromRGB(60,60,70) end)
+    settingsTabBtn.MouseButton1Click:Connect(function()
+        S.playingTabOpen=false; S.SettingsScrollFrame.Visible=true; S.playingPanel.Visible=false; S.PluginPanel.Visible=false
+        if AutoExecuteLabel then AutoExecuteLabel.Visible=true end
+        if S.AutoExecuteToggle then S.AutoExecuteToggle.Visible=true end
+        settingsTabBtn.BackgroundColor3=Color3.fromRGB(100,150,255); playingTabBtn.BackgroundColor3=Color3.fromRGB(60,60,70); pluginTabBtn.BackgroundColor3=Color3.fromRGB(60,60,70)
+    end)
+    playingTabBtn.MouseButton1Click:Connect(function()
+        S.playingTabOpen=true; S.SettingsScrollFrame.Visible=false; S.playingPanel.Visible=true; S.PluginPanel.Visible=false
+        if AutoExecuteLabel then AutoExecuteLabel.Visible=false end
+        if S.AutoExecuteToggle then S.AutoExecuteToggle.Visible=false end
+        playingTabBtn.BackgroundColor3=Color3.fromRGB(100,150,255); settingsTabBtn.BackgroundColor3=Color3.fromRGB(60,60,70); pluginTabBtn.BackgroundColor3=Color3.fromRGB(60,60,70)
+        if S.playingSongLabel then S.playingSongLabel.Text=S.currentSongName~="" and 'Now Playing: <font color="#ff9944">'..S.currentSongName..'</font>' or 'Now Playing: <font color="#888888">Nothing</font>' end
+        updateSoundEffectList()
+    end)
+    pluginTabBtn.MouseButton1Click:Connect(function()
+        S.playingTabOpen=false; S.SettingsScrollFrame.Visible=false; S.playingPanel.Visible=false; S.PluginPanel.Visible=true
+        if AutoExecuteLabel then AutoExecuteLabel.Visible=false end
+        if S.AutoExecuteToggle then S.AutoExecuteToggle.Visible=false end
+        pluginTabBtn.BackgroundColor3=Color3.fromRGB(100,150,255); settingsTabBtn.BackgroundColor3=Color3.fromRGB(60,60,70); playingTabBtn.BackgroundColor3=Color3.fromRGB(60,60,70)
+    end)
     -- Rebuilt horizontal tab rail: exactly two equal-width tabs fit; swipe to reveal tab 3.
     local settingsTabRail=Instance.new("ScrollingFrame")
+    S.SettingsTabRail=settingsTabRail
     settingsTabRail.Name="SettingsTabRail"
     settingsTabRail.Size=UDim2.new(1,0,0,33)
     settingsTabRail.Position=UDim2.new(0,0,0,0)
@@ -3601,7 +4189,6 @@ local function createMainGUI()
     settingsTabRail.ZIndex=30
     settingsTabRail.CanvasPosition=Vector2.new(0,0)
     settingsTabRail.Parent=S.SettingsPanel
-    S.SettingsTabRail=settingsTabRail
     local settingsTabList={settingsTabBtn,playingTabBtn,pluginTabBtn}
     for _,tab in ipairs(settingsTabList) do
         tab.Parent=settingsTabRail
@@ -3679,7 +4266,8 @@ local function createMainGUI()
     S.InfoHowTab.Font=Enum.Font.GothamBold
     S.InfoHowTab.TextSize=10
     S.InfoHowTab.Parent=infoTabs
-    S.InfoHowTab.ZIndex=12
+    S.InfoHowTab.ZIndex=100
+    S.InfoHowTab.Active=true; S.InfoHowTab.Selectable=true
     Instance.new("UICorner",S.InfoHowTab).CornerRadius=UDim.new(0,6)
 
     S.InfoDataTab=Instance.new("TextButton")
@@ -3692,7 +4280,8 @@ local function createMainGUI()
     S.InfoDataTab.Font=Enum.Font.GothamBold
     S.InfoDataTab.TextSize=10
     S.InfoDataTab.Parent=infoTabs
-    S.InfoDataTab.ZIndex=12
+    S.InfoDataTab.ZIndex=100
+    S.InfoDataTab.Active=true; S.InfoDataTab.Selectable=true
     Instance.new("UICorner",S.InfoDataTab).CornerRadius=UDim.new(0,6)
 
     S.InfoUpdTab=Instance.new("TextButton")
@@ -3705,7 +4294,8 @@ local function createMainGUI()
     S.InfoUpdTab.Font=Enum.Font.GothamBold
     S.InfoUpdTab.TextSize=10
     S.InfoUpdTab.Parent=infoTabs
-    S.InfoUpdTab.ZIndex=12
+    S.InfoUpdTab.ZIndex=100
+    S.InfoUpdTab.Active=true; S.InfoUpdTab.Selectable=true
     Instance.new("UICorner",S.InfoUpdTab).CornerRadius=UDim.new(0,6)
 
     S.InfoExtraTab=Instance.new("TextButton")
@@ -3720,7 +4310,12 @@ local function createMainGUI()
     S.InfoExtraTab.Visible=true
     if S.isKeyCorrect then S.InfoExtraTab.Text="🔓 EXTRA DATA" end
     S.InfoExtraTab.Parent=infoTabs
-    S.InfoExtraTab.ZIndex=12
+    S.InfoExtraTab.ZIndex=100
+    S.InfoExtraTab.Active=true
+    S.InfoExtraTab.Selectable=true
+    S.InfoHowTab.ZIndex=100; S.InfoHowTab.Active=true; S.InfoHowTab.Selectable=true
+    S.InfoDataTab.ZIndex=100; S.InfoDataTab.Active=true; S.InfoDataTab.Selectable=true
+    S.InfoUpdTab.ZIndex=100; S.InfoUpdTab.Active=true; S.InfoUpdTab.Selectable=true
     Instance.new("UICorner",S.InfoExtraTab).CornerRadius=UDim.new(0,6)
 
     S.InfoHowFrame=Instance.new("ScrollingFrame")
@@ -3801,6 +4396,8 @@ Green Show button to restore
     S.InfoExtraFrame.Active=true
     S.InfoExtraFrame.ScrollingDirection=Enum.ScrollingDirection.Y
     S.InfoExtraFrame.AutomaticCanvasSize=Enum.AutomaticSize.None
+    S.InfoExtraFrame.ScrollingEnabled=true
+    S.InfoExtraFrame.ElasticBehavior=Enum.ElasticBehavior.WhenScrollable
     S.InfoExtraFrame.Visible=false
     S.InfoExtraFrame.Parent=S.InfoPanel
     Instance.new("UICorner",S.InfoExtraFrame).CornerRadius=UDim.new(0,6)
@@ -3821,7 +4418,8 @@ Green Show button to restore
     S.ExtraGameTitleCard.AutoButtonColor=true
     S.ExtraGameTitleCard.ClipsDescendants=true
     S.ExtraGameTitleCard.Parent=S.InfoExtraFrame
-    Instance.new("UICorner",S.ExtraGameTitleCard).CornerRadius=UDim.new(0,9)
+    Instance.new("UICorner",S.ExtraGameTitleCard).CornerRadius=UDim.new(0,11)
+    local experienceCardStroke=Instance.new("UIStroke"); experienceCardStroke.Color=Color3.fromRGB(105,135,175); experienceCardStroke.Transparency=0.38; experienceCardStroke.Thickness=1; experienceCardStroke.Parent=S.ExtraGameTitleCard
     S.ExtraGameImage=Instance.new("ImageLabel")
     S.ExtraGameImage.Name="ExperienceThumbnail"
     S.ExtraGameImage.Size=UDim2.fromScale(1,1)
@@ -3848,7 +4446,7 @@ Green Show button to restore
     S.ExtraGameEnglishName.BackgroundTransparency=1; S.ExtraGameEnglishName.Text="Loading experience..."
     S.ExtraGameEnglishName.TextColor3=Color3.fromRGB(255,255,255); S.ExtraGameEnglishName.Font=Enum.Font.GothamBold
     S.ExtraGameEnglishName.TextSize=14; S.ExtraGameEnglishName.TextXAlignment=Enum.TextXAlignment.Left
-    S.ExtraGameEnglishName.TextTruncate=Enum.TextTruncate.None; S.ExtraGameEnglishName.ZIndex=3
+    S.ExtraGameEnglishName.TextTruncate=Enum.TextTruncate.AtEnd; S.ExtraGameEnglishName.ZIndex=3
     S.ExtraGameNameScroll=Instance.new("ScrollingFrame")
     S.ExtraGameNameScroll.Name="GameNameMarquee"; S.ExtraGameNameScroll.Size=UDim2.new(1,-20,0,27); S.ExtraGameNameScroll.Position=UDim2.new(0,10,1,-58)
     S.ExtraGameNameScroll.BackgroundTransparency=1; S.ExtraGameNameScroll.BorderSizePixel=0; S.ExtraGameNameScroll.ScrollBarThickness=0
@@ -3863,54 +4461,198 @@ Green Show button to restore
     S.ExtraGameOriginalName.TextTruncate=Enum.TextTruncate.AtEnd; S.ExtraGameOriginalName.ZIndex=3; S.ExtraGameOriginalName.Parent=S.ExtraGameTitleCard
     local detailHeader=nil
     S.ExtraGameTitleCard.Activated:Connect(function()
+        if S.ProfileDetails then S.ProfileDetails.Visible=false end
+        if S.ProfileDetailHeader then S.ProfileDetailHeader.Visible=false end
         if S.ExtraGameDetails then
             S.ExtraGameDetails.CanvasPosition=Vector2.new(0,0); S.ExtraGameDetails.Visible=true
             if detailHeader then detailHeader.Visible=true end
-            S.InfoExtraFrame.ScrollingEnabled=false
+            S.InfoExtraFrame.Visible=false
         end
     end)
+    -- Clickable local-player profile card. Account age and friend totals are
+    -- intentionally kept inside the detail view instead of the Extra Data overview.
+    S.UserProfileCard=Instance.new("TextButton")
+    S.UserProfileCard.Name="UserProfileCard"
+    S.UserProfileCard.Size=UDim2.new(1,-32,0,78)
+    S.UserProfileCard.Position=UDim2.new(0,16,0,124)
+    S.UserProfileCard.BackgroundColor3=Color3.fromRGB(26,31,48)
+    S.UserProfileCard.BorderSizePixel=0
+    S.UserProfileCard.Text=""
+    S.UserProfileCard.AutoButtonColor=true
+    S.UserProfileCard.Parent=S.InfoExtraFrame
+    Instance.new("UICorner",S.UserProfileCard).CornerRadius=UDim.new(0,9)
+    S.UserProfileThumbnail=Instance.new("ImageLabel")
+    S.UserProfileThumbnail.Name="UserThumbnail"
+    S.UserProfileThumbnail.Size=UDim2.new(0,62,0,62)
+    S.UserProfileThumbnail.Position=UDim2.new(0,8,0,8)
+    S.UserProfileThumbnail.BackgroundColor3=Color3.fromRGB(45,48,68)
+    S.UserProfileThumbnail.BorderSizePixel=0
+    S.UserProfileThumbnail.ScaleType=Enum.ScaleType.Fit
+    S.UserProfileThumbnail.Image="rbxthumb://type=AvatarBust&id="..tostring(player.UserId).."&w=352&h=352"
+    S.UserProfileThumbnail.Parent=S.UserProfileCard
+    Instance.new("UICorner",S.UserProfileThumbnail).CornerRadius=UDim.new(0,8)
+    local profileName=Instance.new("TextLabel")
+    profileName.Name="ProfileDisplayName"
+    S.ProfileDisplayName=profileName
+    profileName.Size=UDim2.new(1,-92,0,26)
+    profileName.Position=UDim2.new(0,80,0,13)
+    profileName.BackgroundTransparency=1
+    profileName.Text=player.DisplayName.."  (@"..player.Name..")"
+    profileName.TextColor3=Color3.fromRGB(245,242,255)
+    profileName.Font=Enum.Font.GothamBold
+    profileName.TextSize=12
+    profileName.TextXAlignment=Enum.TextXAlignment.Left
+    profileName.TextTruncate=Enum.TextTruncate.AtEnd
+    profileName.Parent=S.UserProfileCard
+    local profileHint=Instance.new("TextLabel")
+    profileHint.Size=UDim2.new(1,-92,0,22)
+    profileHint.Position=UDim2.new(0,80,0,39)
+    profileHint.BackgroundTransparency=1
+    profileHint.Text="VIEW ACCOUNT DETAILS  ›"
+    profileHint.TextColor3=Color3.fromRGB(100,210,255)
+    profileHint.Font=Enum.Font.GothamBold
+    profileHint.TextSize=9
+    profileHint.TextXAlignment=Enum.TextXAlignment.Left
+    profileHint.Parent=S.UserProfileCard
+    S.ProfileDisplayHint=profileHint
     S.ExtraSummaryRows={}
-    local function makeExtraSummaryRow(key,y)
-        local row=Instance.new("TextLabel"); row.Name="ExtraSummary_"..key
-        row.Size=UDim2.new(1,-20,0,25); row.Position=UDim2.new(0,10,0,y)
-        row.BackgroundColor3=Color3.fromRGB(42,47,60); row.BackgroundTransparency=0.08
-        row.BorderSizePixel=0; row.Text="  "..key..": Loading..."; row.TextColor3=Color3.fromRGB(225,230,242)
-        row.Font=Enum.Font.Gotham; row.TextSize=11; row.TextXAlignment=Enum.TextXAlignment.Left
-        row.Parent=S.InfoExtraFrame; Instance.new("UICorner",row).CornerRadius=UDim.new(0,5)
-        S.ExtraSummaryRows[key]=row
-    end
-    makeExtraSummaryRow("Account Age",124)
-    makeExtraSummaryRow("Total Runtime",152)
-    makeExtraSummaryRow("Total Friends",180)
+    local runtimeCard=Instance.new("Frame")
+    runtimeCard.Name="TotalRuntimeCard"
+    runtimeCard.Size=UDim2.new(1,-32,0,25)
+    runtimeCard.Position=UDim2.new(0,16,0,278)
+    runtimeCard.BackgroundColor3=Color3.fromRGB(36,42,57)
+    runtimeCard.BorderSizePixel=0
+    runtimeCard.Visible=S.isKeyCorrect
+    runtimeCard.Parent=S.InfoExtraFrame
+    Instance.new("UICorner",runtimeCard).CornerRadius=UDim.new(0,5)
+    local runtimeRow=Instance.new("TextLabel")
+    runtimeRow.Name="ExtraSummary_TotalRuntime"
+    runtimeRow.Size=UDim2.new(1,-12,1,0)
+    runtimeRow.Position=UDim2.new(0,6,0,0)
+    runtimeRow.BackgroundTransparency=1
+    runtimeRow.BorderSizePixel=0
+    runtimeRow.Text="Total Runtime: Loading..."
+    runtimeRow.TextColor3=Color3.fromRGB(220,228,242)
+    runtimeRow.Font=Enum.Font.Gotham
+    runtimeRow.TextSize=10
+    runtimeRow.TextTruncate=Enum.TextTruncate.AtEnd
+    runtimeRow.TextXAlignment=Enum.TextXAlignment.Left
+    runtimeRow.Parent=runtimeCard
+    S.TotalRuntimeCard=runtimeCard
+    S.ExtraSummaryRows["Total Runtime"]=runtimeRow
+
+    local executorName = "Unknown"
+    pcall(function()
+        if type(identifyexecutor) == "function" then
+            local detected = identifyexecutor()
+            if type(detected) == "string" and detected ~= "" then executorName = detected end
+        end
+        if executorName == "Unknown" and type(getexecutorname) == "function" then
+            local detected = getexecutorname()
+            if type(detected) == "string" and detected ~= "" then executorName = detected end
+        end
+        if executorName == "Unknown" and type(executor_name) == "string" and executor_name ~= "" then
+            executorName = executor_name
+        end
+    end)
+    local executorCard=Instance.new("Frame")
+    executorCard.Name="ExecutorInfoCard"
+    executorCard.Size=UDim2.new(1,-32,0,25)
+    executorCard.Position=UDim2.new(0,16,0,309)
+    executorCard.BackgroundColor3=Color3.fromRGB(36,42,57)
+    executorCard.BorderSizePixel=0
+    executorCard.Visible=S.isKeyCorrect
+    executorCard.Parent=S.InfoExtraFrame
+    Instance.new("UICorner",executorCard).CornerRadius=UDim.new(0,5)
+    local executorRow=Instance.new("TextLabel")
+    executorRow.Name="ExtraSummary_Executor"
+    executorRow.Size=UDim2.new(1,-12,1,0)
+    executorRow.Position=UDim2.new(0,6,0,0)
+    executorRow.BackgroundTransparency=1
+    executorRow.BorderSizePixel=0
+    executorRow.Text="Executor: "..executorName
+    executorRow.TextColor3=Color3.fromRGB(220,228,242)
+    executorRow.Font=Enum.Font.Gotham
+    executorRow.TextSize=10
+    executorRow.TextTruncate=Enum.TextTruncate.AtEnd
+    executorRow.TextXAlignment=Enum.TextXAlignment.Left
+    executorRow.Parent=executorCard
+    S.ExecutorInfoCard=executorCard
+    S.ExecutorLabel=executorRow
+    S.UserProfileCard.Visible=S.isKeyCorrect
+
+    S.ServerHopperCard=Instance.new("TextButton")
+    S.ServerHopperCard.Name="ServerHopperCard"
+    S.ServerHopperCard.Size=UDim2.new(1,-32,0,60)
+    S.ServerHopperCard.Position=UDim2.new(0,16,0,210)
+    S.ServerHopperCard.BackgroundColor3=Color3.fromRGB(29,39,62)
+    S.ServerHopperCard.BorderSizePixel=0
+    S.ServerHopperCard.Text=""
+    S.ServerHopperCard.TextColor3=Color3.fromRGB(145,210,255)
+    S.ServerHopperCard.Font=Enum.Font.GothamBold
+    S.ServerHopperCard.TextSize=13
+    S.ServerHopperCard.TextXAlignment=Enum.TextXAlignment.Left
+    S.ServerHopperCard.Visible=S.isKeyCorrect
+    S.ServerHopperCard.Parent=S.InfoExtraFrame
+    Instance.new("UICorner",S.ServerHopperCard).CornerRadius=UDim.new(0,9)
+    local hopperTitle=Instance.new("TextLabel")
+    hopperTitle.Name="ServerHopperTitle"
+    hopperTitle.BackgroundTransparency=1
+    hopperTitle.Size=UDim2.new(1,-20,0,22)
+    hopperTitle.Position=UDim2.new(0,10,0,7)
+    hopperTitle.Text="SERVER HOPPER   ›"
+    hopperTitle.TextColor3=Color3.fromRGB(145,210,255)
+    hopperTitle.Font=Enum.Font.GothamBold
+    hopperTitle.TextSize=13
+    hopperTitle.TextXAlignment=Enum.TextXAlignment.Left
+    hopperTitle.Parent=S.ServerHopperCard
+    S.ServerHopperRuntimeLabel=runtimeRow
+    local serverHopperHint=Instance.new("TextLabel")
+    serverHopperHint.BackgroundTransparency=1
+    serverHopperHint.Size=UDim2.new(1,-20,0,16)
+    serverHopperHint.Position=UDim2.new(0,10,0,31)
+    serverHopperHint.Text="Browse public servers and join"
+    serverHopperHint.TextColor3=Color3.fromRGB(180,190,215)
+    serverHopperHint.Font=Enum.Font.Gotham
+    serverHopperHint.TextSize=10
+    serverHopperHint.TextXAlignment=Enum.TextXAlignment.Left
+    serverHopperHint.Parent=S.ServerHopperCard
+    S.ServerHopperHint=serverHopperHint
+    S.InfoExtraFrame.CanvasSize=UDim2.new(0,0,0,356)
     S.ExtraGameDetails=Instance.new("ScrollingFrame")
     S.ExtraGameDetails.Name="ExperienceDetails"
-    S.ExtraGameDetails.Size=UDim2.new(1,0,1,-38)
-    S.ExtraGameDetails.Position=UDim2.new(0,0,0,38)
+    S.ExtraGameDetails.Size=UDim2.new(1,-20,1,-90)
+    S.ExtraGameDetails.Position=UDim2.new(0,10,0,85)
     S.ExtraGameDetails.BackgroundColor3=Color3.fromRGB(20,25,38)
     S.ExtraGameDetails.BorderSizePixel=0
-    S.ExtraGameDetails.ScrollBarThickness=4
+    S.ExtraGameDetails.ScrollBarThickness=7
     S.ExtraGameDetails.ScrollBarImageColor3=Color3.fromRGB(95,185,255)
     S.ExtraGameDetails.ScrollingDirection=Enum.ScrollingDirection.Y
-    S.ExtraGameDetails.CanvasSize=UDim2.new(0,0,0,314)
+    S.ExtraGameDetails.CanvasSize=UDim2.new(0,0,0,390)
     S.ExtraGameDetails.Active=true
     S.ExtraGameDetails.ScrollingEnabled=true
+    S.ExtraGameDetails.ElasticBehavior=Enum.ElasticBehavior.WhenScrollable
     S.ExtraGameDetails.AutomaticCanvasSize=Enum.AutomaticSize.None
     S.ExtraGameDetails.Visible=false
     S.ExtraGameDetails.ZIndex=20
-    S.ExtraGameDetails.Parent=S.InfoExtraFrame
+    S.ExtraGameDetails.Parent=S.InfoPanel
     Instance.new("UICorner",S.ExtraGameDetails).CornerRadius=UDim.new(0,8)
     detailHeader=Instance.new("Frame")
-    detailHeader.Name="ExperienceDetailsHeader"; detailHeader.Size=UDim2.new(1,0,0,38); detailHeader.Position=UDim2.new(0,0,0,0)
-    detailHeader.BackgroundColor3=Color3.fromRGB(20,25,38); detailHeader.BorderSizePixel=0; detailHeader.ZIndex=24; detailHeader.Parent=S.InfoExtraFrame
+    detailHeader.Name="ExperienceDetailsHeader"; detailHeader.Size=UDim2.new(1,-20,0,38); detailHeader.Position=UDim2.new(0,10,0,47)
+    detailHeader.BackgroundColor3=Color3.fromRGB(20,25,38); detailHeader.BorderSizePixel=0; detailHeader.ZIndex=24; detailHeader.Active=true; detailHeader.Parent=S.InfoPanel
+    detailHeader.ClipsDescendants=true
+    S.ExperienceDetailsHeader=detailHeader
+    Instance.new("UICorner",detailHeader).CornerRadius=UDim.new(0,12)
+    local experienceHeaderStroke=Instance.new("UIStroke"); experienceHeaderStroke.Color=Color3.fromRGB(82,112,155); experienceHeaderStroke.Transparency=0.45; experienceHeaderStroke.Thickness=1; experienceHeaderStroke.Parent=detailHeader
     local detailTitle=Instance.new("TextLabel")
     detailTitle.Size=UDim2.new(1,-52,1,0); detailTitle.Position=UDim2.new(0,10,0,0)
-    detailTitle.BackgroundTransparency=1; detailTitle.Text="EXPERIENCE DETAILS"; detailTitle.TextColor3=Color3.fromRGB(235,240,255)
-    detailTitle.Font=Enum.Font.GothamBold; detailTitle.TextSize=12; detailTitle.TextXAlignment=Enum.TextXAlignment.Left; detailTitle.ZIndex=25; detailTitle.Parent=detailHeader
+    detailTitle.BackgroundTransparency=1; detailTitle.Text="Game/Server Info"; detailTitle.TextColor3=Color3.fromRGB(235,240,255)
+    detailTitle.Font=Enum.Font.GothamBold; detailTitle.TextSize=12; detailTitle.TextXAlignment=Enum.TextXAlignment.Left; detailTitle.ZIndex=25; detailTitle.Active=false; detailTitle.Parent=detailHeader
     local detailClose=Instance.new("TextButton")
     detailClose.Size=UDim2.new(0,32,0,30); detailClose.Position=UDim2.new(1,-38,0,4); detailClose.BackgroundColor3=Color3.fromRGB(155,55,75)
-    detailClose.BorderSizePixel=0; detailClose.Text="X"; detailClose.TextColor3=Color3.new(1,1,1); detailClose.Font=Enum.Font.GothamBold; detailClose.TextSize=12; detailClose.ZIndex=26; detailClose.Parent=detailHeader
-    Instance.new("UICorner",detailClose).CornerRadius=UDim.new(0,6)
-    detailClose.Activated:Connect(function() S.ExtraGameDetails.Visible=false; detailHeader.Visible=false; S.InfoExtraFrame.ScrollingEnabled=true end)
+    detailClose.BorderSizePixel=0; detailClose.ClipsDescendants=true; detailClose.Text="X"; detailClose.TextColor3=Color3.new(1,1,1); detailClose.Font=Enum.Font.GothamBold; detailClose.TextSize=12; detailClose.ZIndex=26; detailClose.Parent=detailHeader
+    Instance.new("UICorner",detailClose).CornerRadius=UDim.new(0,10)
+    detailClose.Activated:Connect(function() S.ExtraGameDetails.Visible=false; detailHeader.Visible=false; S.InfoExtraFrame.Visible=true; S.InfoExtraFrame.ScrollingEnabled=true; S.InfoExtraFrame.Active=true end)
     detailHeader.Visible=false
     S.ExtraGameDetailsImage=Instance.new("ImageLabel")
     S.ExtraGameDetailsImage.Size=UDim2.new(1,-20,0,108); S.ExtraGameDetailsImage.Position=UDim2.new(0,10,0,6)
@@ -3936,10 +4678,558 @@ Green Show button to restore
     makeGameDetailRow("Original Place Name",148,true)
     makeGameDetailRow("Server Ping",174,false)
     makeGameDetailRow("Server Players",200,false)
-    makeGameDetailRow("Place ID",226,true)
-    makeGameDetailRow("Job ID",252,true)
-    makeGameDetailRow("Friends In This Server",278,false)
-    S.ExtraGameDetails.CanvasSize=UDim2.new(0,0,0,314)
+    makeGameDetailRow("FPS",226,false)
+    makeGameDetailRow("Place ID",252,true)
+    makeGameDetailRow("Job ID",278,true)
+    S.ExtraGameDetails.CanvasSize=UDim2.new(0,0,0,416)
+    S.ExtraGameDetails.ClipsDescendants=true
+
+    S.ProfileDetails=Instance.new("ScrollingFrame")
+    S.ProfileDetails.Name="UserProfileDetails"
+    S.ProfileDetails.Size=UDim2.new(1,-20,1,-90)
+    S.ProfileDetails.Position=UDim2.new(0,10,0,85)
+    S.ProfileDetails.BackgroundColor3=Color3.fromRGB(20,25,38)
+    S.ProfileDetails.BorderSizePixel=0
+    S.ProfileDetails.ScrollBarThickness=7
+    S.ProfileDetails.ScrollBarImageColor3=Color3.fromRGB(95,185,255)
+    S.ProfileDetails.ScrollingDirection=Enum.ScrollingDirection.Y
+    S.ProfileDetails.CanvasSize=UDim2.new(0,0,0,330)
+    S.ProfileDetails.Active=true
+    S.ProfileDetails.ScrollingEnabled=true
+    S.ProfileDetails.AutomaticCanvasSize=Enum.AutomaticSize.None
+    S.ProfileDetails.Visible=false
+    S.ProfileDetails.ZIndex=20
+    S.ProfileDetails.Parent=S.InfoPanel
+    Instance.new("UICorner",S.ProfileDetails).CornerRadius=UDim.new(0,8)
+    S.ProfileDetailHeader=Instance.new("Frame")
+    S.ProfileDetailHeader.Name="UserProfileDetailsHeader"
+    S.ProfileDetailHeader.Size=UDim2.new(1,-20,0,38)
+    S.ProfileDetailHeader.Position=UDim2.new(0,10,0,47)
+    S.ProfileDetailHeader.BackgroundColor3=Color3.fromRGB(20,25,38)
+    S.ProfileDetailHeader.BorderSizePixel=0
+    S.ProfileDetailHeader.ClipsDescendants=true
+    S.ProfileDetailHeader.ZIndex=24
+    -- Keep title-bar drags from reaching the scrolling details panel underneath.
+    S.ProfileDetailHeader.Active=true
+    S.ProfileDetailHeader.Visible=false
+    S.ProfileDetailHeader.Parent=S.InfoPanel
+    Instance.new("UICorner",S.ProfileDetailHeader).CornerRadius=UDim.new(0,12)
+    local profileHeaderStroke=Instance.new("UIStroke"); profileHeaderStroke.Color=Color3.fromRGB(82,112,155); profileHeaderStroke.Transparency=0.45; profileHeaderStroke.Thickness=1; profileHeaderStroke.Parent=S.ProfileDetailHeader
+    -- User Account Details header stays fixed while the details list scrolls below it.
+    local profileDetailTitle=Instance.new("TextLabel")
+    profileDetailTitle.Size=UDim2.new(1,-52,1,0)
+    profileDetailTitle.Position=UDim2.new(0,10,0,0)
+    profileDetailTitle.BackgroundTransparency=1
+    profileDetailTitle.Text="Account Info"
+    profileDetailTitle.TextColor3=Color3.fromRGB(235,240,255)
+    profileDetailTitle.Font=Enum.Font.GothamBold
+    profileDetailTitle.TextSize=12
+    profileDetailTitle.TextXAlignment=Enum.TextXAlignment.Left
+    profileDetailTitle.ZIndex=25
+    profileDetailTitle.Active=false
+    profileDetailTitle.Parent=S.ProfileDetailHeader
+    local profileDetailClose=Instance.new("TextButton")
+    profileDetailClose.Size=UDim2.new(0,32,0,30)
+    profileDetailClose.Position=UDim2.new(1,-38,0,4)
+    profileDetailClose.BackgroundColor3=Color3.fromRGB(155,55,75)
+    profileDetailClose.BorderSizePixel=0
+    profileDetailClose.ClipsDescendants=true
+    profileDetailClose.Text="X"
+    profileDetailClose.TextColor3=Color3.new(1,1,1)
+    profileDetailClose.Font=Enum.Font.GothamBold
+    profileDetailClose.TextSize=12
+    profileDetailClose.ZIndex=26
+    profileDetailClose.Parent=S.ProfileDetailHeader
+    Instance.new("UICorner",profileDetailClose).CornerRadius=UDim.new(0,10)
+    profileDetailClose.Activated:Connect(function()
+        S.ProfileDetails.Visible=false
+        S.ProfileDetailHeader.Visible=false
+        S.InfoExtraFrame.Visible=true
+        S.InfoExtraFrame.ScrollingEnabled=true
+        S.InfoExtraFrame.Active=true
+    end)
+    S.ProfileDetailImage=Instance.new("ImageLabel")
+    S.ProfileDetailImage.Name="ProfileDetailThumbnail"
+    S.ProfileDetailImage.Size=UDim2.new(0,164,0,164)
+    S.ProfileDetailImage.Position=UDim2.new(0.5,-82,0,10)
+    S.ProfileDetailImage.BackgroundColor3=Color3.fromRGB(35,40,58)
+    S.ProfileDetailImage.BorderSizePixel=0
+    S.ProfileDetailImage.ScaleType=Enum.ScaleType.Fit
+    S.ProfileDetailImage.Image="rbxthumb://type=AvatarBust&id="..tostring(player.UserId).."&w=420&h=420"
+    S.ProfileDetailImage.ZIndex=21
+    S.ProfileDetailImage.Parent=S.ProfileDetails
+    Instance.new("UICorner",S.ProfileDetailImage).CornerRadius=UDim.new(0,12)
+    S.ProfileDetailRows={}
+    local function makeProfileDetailRow(key,y,copyable)
+        local row=Instance.new(copyable and "TextButton" or "TextLabel")
+        row.Name="ProfileDetail_"..key
+        row.Size=UDim2.new(1,-20,0,25)
+        row.Position=UDim2.new(0,10,0,y)
+        row.BackgroundColor3=copyable and Color3.fromRGB(34,52,78) or Color3.fromRGB(36,42,57)
+        row.BackgroundTransparency=copyable and 0 or 0.12
+        row.BorderSizePixel=0
+        row.Font=Enum.Font.Gotham
+        row.TextSize=10
+        row.TextXAlignment=Enum.TextXAlignment.Left
+        row.TextColor3=copyable and Color3.fromRGB(105,190,255) or Color3.fromRGB(225,230,242)
+        row.Text="  "..key..": Loading..."
+        row.ZIndex=21
+        row.Parent=S.ProfileDetails
+        Instance.new("UICorner",row).CornerRadius=UDim.new(0,5)
+        if copyable then
+            row.Activated:Connect(function()
+                if type(setclipboard)=="function" then pcall(setclipboard,tostring(player.UserId)) end
+            end)
+        end
+        S.ProfileDetailRows[key]=row
+    end
+    makeProfileDetailRow("Display Name",184,false)
+    makeProfileDetailRow("Username",211,false)
+    makeProfileDetailRow("Account ID",238,true)
+    makeProfileDetailRow("Account Age",265,false)
+    makeProfileDetailRow("Total Friends",292,false)
+    makeProfileDetailRow("Online Friends",319,false)
+    S.ProfileDetails.CanvasSize=UDim2.new(0,0,0,470)
+    S.ProfileDetails.AutomaticCanvasSize=Enum.AutomaticSize.Y
+    S.ProfileDetails.ClipsDescendants=true
+    S.ProfileDetails.ElasticBehavior=Enum.ElasticBehavior.WhenScrollable
+    S.UserProfileCard.Activated:Connect(function()
+        if S.ExtraGameDetails then S.ExtraGameDetails.Visible=false end
+        if detailHeader then detailHeader.Visible=false end
+        if S.ServerHopperView then S.ServerHopperView.Visible=false end
+        S.InfoExtraFrame.CanvasPosition=Vector2.new(0,0)
+        S.ProfileDetails.CanvasPosition=Vector2.new(0,0)
+        S.ProfileDetails.Visible=true
+        S.ProfileDetailHeader.Visible=true
+        S.InfoExtraFrame.Visible=false
+    end)
+
+    -- Public Server Hopper overlay. It pages the official games.roblox.com
+    -- public-server endpoint and sorts fetched servers by current player count.
+    S.ServerHopperView=Instance.new("Frame")
+    S.ServerHopperView.Name="ServerHopperView"
+    S.ServerHopperView.Size=UDim2.new(1,-20,1,-52)
+    S.ServerHopperView.Position=UDim2.new(0,10,0,47)
+    S.ServerHopperView.BackgroundColor3=Color3.fromRGB(17,21,37)
+    S.ServerHopperView.BorderSizePixel=0
+    S.ServerHopperView.ClipsDescendants=true
+    S.ServerHopperView.Visible=false
+    S.ServerHopperView.ZIndex=40
+    S.ServerHopperView.Active=true
+    S.ServerHopperView.Parent=S.InfoPanel
+    Instance.new("UICorner",S.ServerHopperView).CornerRadius=UDim.new(0,8)
+    S.ServerHopperHeader=Instance.new("Frame")
+    S.ServerHopperHeader.Name="ServerHopperHeader"
+    S.ServerHopperHeader.Size=UDim2.new(1,0,0,42)
+    S.ServerHopperHeader.BackgroundColor3=Color3.fromRGB(26,31,55)
+    S.ServerHopperHeader.BorderSizePixel=0
+    S.ServerHopperHeader.ZIndex=41
+    S.ServerHopperHeader.Active=true
+    S.ServerHopperHeader.Parent=S.ServerHopperView
+    -- Clip every child to the rounded header so all four outer corners remain visible.
+    S.ServerHopperHeader.ClipsDescendants=true
+    Instance.new("UICorner",S.ServerHopperHeader).CornerRadius=UDim.new(0,12)
+    local serverHeaderStroke=Instance.new("UIStroke"); serverHeaderStroke.Color=Color3.fromRGB(82,112,155); serverHeaderStroke.Transparency=0.4; serverHeaderStroke.Thickness=1; serverHeaderStroke.Parent=S.ServerHopperHeader
+    local serverTitle=Instance.new("TextLabel")
+    serverTitle.BackgroundTransparency=1
+    serverTitle.Position=UDim2.new(0,12,0,5)
+    serverTitle.Size=UDim2.new(0,68,0,32)
+    serverTitle.Text="Server"
+    serverTitle.TextColor3=Color3.fromRGB(238,241,255)
+    serverTitle.Font=Enum.Font.GothamBold
+    serverTitle.TextSize=15
+    serverTitle.TextTruncate=Enum.TextTruncate.AtEnd
+    serverTitle.TextXAlignment=Enum.TextXAlignment.Left
+    serverTitle.ZIndex=42
+    serverTitle.Active=false
+    serverTitle.Parent=S.ServerHopperHeader
+    S.ServerHopperTitle=serverTitle
+    S.ServerSortButton=Instance.new("TextButton")
+    S.ServerSortButton.Name="SortServersButton"
+    S.ServerSortButton.Size=UDim2.new(1,-200,0,28)
+    S.ServerSortButton.Position=UDim2.new(0,88,0,7)
+    S.ServerSortButton.BackgroundColor3=Color3.fromRGB(61,77,125)
+    S.ServerSortButton.BorderSizePixel=0
+    S.ServerSortButton.Text="MOST PLAYERS"
+    S.ServerSortButton.TextColor3=Color3.new(1,1,1)
+    S.ServerSortButton.Font=Enum.Font.GothamBold
+    S.ServerSortButton.TextSize=9
+    S.ServerSortButton.ZIndex=42
+    S.ServerSortButton.Parent=S.ServerHopperHeader
+    Instance.new("UICorner",S.ServerSortButton).CornerRadius=UDim.new(0,6)
+    S.ServerRefreshButton=Instance.new("TextButton")
+    S.ServerRefreshButton.Size=UDim2.new(0,62,0,28)
+    S.ServerRefreshButton.Position=UDim2.new(1,-108,0,7)
+    S.ServerRefreshButton.BackgroundColor3=Color3.fromRGB(48,65,96)
+    S.ServerRefreshButton.BorderSizePixel=0
+    S.ServerRefreshButton.Text="REFRESH"
+    S.ServerRefreshButton.TextColor3=Color3.new(1,1,1)
+    S.ServerRefreshButton.Font=Enum.Font.GothamBold
+    S.ServerRefreshButton.TextSize=9
+    S.ServerRefreshButton.ZIndex=42
+    S.ServerRefreshButton.ClipsDescendants=true
+    S.ServerRefreshButton.Parent=S.ServerHopperHeader
+    Instance.new("UICorner",S.ServerRefreshButton).CornerRadius=UDim.new(0,6)
+    S.ServerCloseButton=Instance.new("TextButton")
+    S.ServerCloseButton.Size=UDim2.new(0,30,0,28)
+    S.ServerCloseButton.Position=UDim2.new(1,-36,0,7)
+    S.ServerCloseButton.BackgroundColor3=Color3.fromRGB(150,57,78)
+    S.ServerCloseButton.BorderSizePixel=0
+    S.ServerCloseButton.Text="X"
+    S.ServerCloseButton.TextColor3=Color3.new(1,1,1)
+    S.ServerCloseButton.Font=Enum.Font.GothamBold
+    S.ServerCloseButton.TextSize=12
+    S.ServerCloseButton.ZIndex=42
+    S.ServerCloseButton.ClipsDescendants=true
+    S.ServerCloseButton.Parent=S.ServerHopperHeader
+    Instance.new("UICorner",S.ServerCloseButton).CornerRadius=UDim.new(0,8)
+    local serverCloseStroke=Instance.new("UIStroke")
+    serverCloseStroke.Color=Color3.fromRGB(255,170,190)
+    serverCloseStroke.Thickness=1
+    serverCloseStroke.Transparency=0.25
+    serverCloseStroke.Parent=S.ServerCloseButton
+    S.ServerHopperStatus=Instance.new("TextLabel")
+    S.ServerHopperStatus.BackgroundTransparency=1
+    S.ServerHopperStatus.Size=UDim2.new(1,-20,0,22)
+    S.ServerHopperStatus.Position=UDim2.new(0,10,0,44)
+    S.ServerHopperStatus.Text="Tap refresh to load public servers"
+    S.ServerHopperStatus.TextColor3=Color3.fromRGB(175,185,210)
+    S.ServerHopperStatus.Font=Enum.Font.Gotham
+    S.ServerHopperStatus.TextSize=10
+    S.ServerHopperStatus.TextTruncate=Enum.TextTruncate.AtEnd
+    S.ServerHopperStatus.TextXAlignment=Enum.TextXAlignment.Left
+    S.ServerHopperStatus.ZIndex=41
+    S.ServerHopperStatus.Parent=S.ServerHopperView
+    S.ServerHopperList=Instance.new("ScrollingFrame")
+    S.ServerHopperList.Name="ServerList"
+    S.ServerHopperList.Size=UDim2.new(1,-12,1,-135)
+    S.ServerHopperList.Position=UDim2.new(0,6,0,68)
+    S.ServerHopperList.BackgroundTransparency=1
+    S.ServerHopperList.BorderSizePixel=0
+    S.ServerHopperList.ScrollBarThickness=9
+    S.ServerHopperList.ScrollBarImageColor3=Color3.fromRGB(103,127,205)
+    S.ServerHopperList.ScrollingDirection=Enum.ScrollingDirection.Y
+    S.ServerHopperList.VerticalScrollBarInset=Enum.ScrollBarInset.Always
+    S.ServerHopperList.ScrollingEnabled=true
+    S.ServerHopperList.Active=true
+    S.ServerHopperList.CanvasSize=UDim2.new(0,0,0,0)
+    S.ServerHopperList.ZIndex=41
+    S.ServerHopperList.Parent=S.ServerHopperView
+    S.ServerHopperList.ElasticBehavior=Enum.ElasticBehavior.WhenScrollable
+    S.ServerHopperFooter=Instance.new("Frame")
+    S.ServerHopperFooter.Name="ServerHopperFooter"
+    S.ServerHopperFooter.Size=UDim2.new(1,-12,0,44)
+    S.ServerHopperFooter.Position=UDim2.new(0,6,1,-59)
+    S.ServerHopperFooter.BackgroundColor3=Color3.fromRGB(25,31,52)
+    S.ServerHopperFooter.BorderSizePixel=0
+    S.ServerHopperFooter.ZIndex=60
+    S.ServerHopperFooter.Visible=true
+    S.ServerHopperFooter.Parent=S.ServerHopperView
+    Instance.new("UICorner",S.ServerHopperFooter).CornerRadius=UDim.new(0,7)
+    S.ServerScrollToEdgeButton=Instance.new("TextButton")
+    S.ServerScrollToEdgeButton.Name="ScrollToBottomTopButton"
+    S.ServerScrollToEdgeButton.Size=UDim2.new(0,36,0,36)
+    S.ServerScrollToEdgeButton.Position=UDim2.new(1,-42,0,4)
+    S.ServerScrollToEdgeButton.BackgroundColor3=Color3.fromRGB(65,105,165)
+    S.ServerScrollToEdgeButton.BorderSizePixel=0
+    S.ServerScrollToEdgeButton.Text="↓"
+    S.ServerScrollToEdgeButton.TextColor3=Color3.new(1,1,1)
+    S.ServerScrollToEdgeButton.Font=Enum.Font.GothamBold
+    S.ServerScrollToEdgeButton.TextSize=23
+    S.ServerScrollToEdgeButton.ZIndex=62
+    S.ServerScrollToEdgeButton.Parent=S.ServerHopperFooter
+    S.ServerLoadMoreButton=Instance.new("TextButton")
+    S.ServerLoadMoreButton.Name="FooterLoadMoreServers"
+    S.ServerLoadMoreButton.Size=UDim2.new(1,-58,0,32)
+    S.ServerLoadMoreButton.Position=UDim2.new(0,7,0,6)
+    S.ServerLoadMoreButton.BackgroundColor3=Color3.fromRGB(56,63,76)
+    S.ServerLoadMoreButton.BorderSizePixel=0
+    S.ServerLoadMoreButton.Text="LOAD MORE SERVERS"
+    S.ServerLoadMoreButton.TextColor3=Color3.fromRGB(232,236,244)
+    S.ServerLoadMoreButton.Font=Enum.Font.GothamBold
+    S.ServerLoadMoreButton.TextSize=9
+    S.ServerLoadMoreButton.ZIndex=62
+    S.ServerLoadMoreButton.Visible=false
+    S.ServerLoadMoreButton.Parent=S.ServerHopperFooter
+    S.ServerLoadMoreButton.ClipsDescendants=true
+    Instance.new("UICorner",S.ServerLoadMoreButton).CornerRadius=UDim.new(0,9)
+    Instance.new("UICorner",S.ServerScrollToEdgeButton).CornerRadius=UDim.new(1,0)
+    local edgeButtonStroke=Instance.new("UIStroke")
+    edgeButtonStroke.Color=Color3.fromRGB(175,215,255)
+    edgeButtonStroke.Thickness=1.5
+    edgeButtonStroke.Transparency=0.08
+    edgeButtonStroke.Parent=S.ServerScrollToEdgeButton
+    S.ServerHopperServers={}
+    S.ServerHopperCursor=nil
+    S.ServerSortMost=true
+    S.ServerHopperLoading=false
+    S.ServerHopperRows={}
+    local function serverHttpJson(url)
+        local body=nil
+        local statusCode=nil
+        local requestError=nil
+        pcall(function()
+            local req=nil
+            if type(request)=="function" then req=request
+            elseif type(http_request)=="function" then req=http_request
+            elseif syn and type(syn.request)=="function" then req=syn.request end
+            if req then
+                local ok,response=pcall(req,{Url=url,Method="GET",Headers={["Accept"]="application/json"}})
+                if ok and response then
+                    body=response.Body or response.body
+                    statusCode=tonumber(response.StatusCode or response.Status or response.status_code)
+                elseif not ok then
+                    requestError=tostring(response)
+                end
+            end
+        end)
+        if type(body)~="string" or body=="" then
+            local ok,result=pcall(function() return game:HttpGet(url) end)
+            if ok then body=result else requestError=requestError or tostring(result) end
+        end
+        if type(body)=="string" and body~="" then
+            local ok,decoded=pcall(function() return HttpService:JSONDecode(body) end)
+            if ok then return decoded,statusCode,requestError end
+        end
+        return nil,statusCode,requestError
+    end
+    local function serverLoadFailureText(decoded,statusCode,requestError)
+        local detail=tostring(requestError or "")
+        if tonumber(statusCode)==429 or detail:lower():find("429",1,true) or detail:lower():find("rate limit",1,true) then
+            return "API RATE LIMIT — wait a little, then tap REFRESH."
+        end
+        if decoded and type(decoded.errors)=="table" then
+            for _,apiError in ipairs(decoded.errors) do
+                local message=tostring(apiError.message or "")
+                if message:lower():find("rate",1,true) then
+                    return "API RATE LIMIT — wait a little, then tap REFRESH."
+                end
+            end
+        end
+        return "Could not load servers — check HTTP access, then tap REFRESH."
+    end
+    local serverRenderToken=0
+    local function renderServerRows()
+        serverRenderToken=serverRenderToken+1
+        local myRenderToken=serverRenderToken
+        for _,row in ipairs(S.ServerHopperRows) do pcall(function() row:Destroy() end) end
+        S.ServerHopperRows={}
+        local sorted={}
+        for _,server in ipairs(S.ServerHopperServers) do table.insert(sorted,server) end
+        table.sort(sorted,function(a,b)
+            local ap=tonumber(a.playing) or 0
+            local bp=tonumber(b.playing) or 0
+            if ap==bp then return tostring(a.id)<tostring(b.id) end
+            if S.ServerSortMost then return ap>bp end
+            return ap<bp
+        end)
+        local y=4
+        for index,server in ipairs(sorted) do
+            if myRenderToken~=serverRenderToken then return end
+            local playing=tonumber(server.playing) or 0
+            local maximum=tonumber(server.maxPlayers) or 0
+            local ratio=maximum>0 and math.clamp(playing/maximum,0,1) or 0
+            local card=Instance.new("Frame")
+            card.Name="PublicServer_"..tostring(index)
+            card.Size=UDim2.new(1,-14,0,82)
+            card.Position=UDim2.new(0,5,0,y)
+            card.BackgroundColor3=Color3.fromRGB(36,41,51)
+            card.BorderSizePixel=0
+            card.ZIndex=42
+            card.Parent=S.ServerHopperList
+            card.ClipsDescendants=true
+            Instance.new("UICorner",card).CornerRadius=UDim.new(0,9)
+            table.insert(S.ServerHopperRows,card)
+
+            local playersLabel=Instance.new("TextLabel")
+            playersLabel.Name="PlayersLabel"
+            playersLabel.BackgroundTransparency=1
+            playersLabel.Size=UDim2.new(1,-104,0,21)
+            playersLabel.Position=UDim2.new(0,10,0,5)
+            playersLabel.Text="Player: "..tostring(playing).."/"..(maximum>0 and tostring(maximum) or "?")
+            playersLabel.TextColor3=Color3.fromRGB(232,236,244)
+            playersLabel.Font=Enum.Font.GothamBold
+            playersLabel.TextSize=11
+            playersLabel.TextXAlignment=Enum.TextXAlignment.Left
+            playersLabel.ZIndex=43
+            playersLabel.Parent=card
+
+            local job=Instance.new("TextButton")
+            job.Name="JobIdCopy"
+            job.Size=UDim2.new(1,-100,0,21)
+            job.Position=UDim2.new(0,10,0,29)
+            job.BackgroundColor3=Color3.fromRGB(47,53,64)
+            job.BackgroundTransparency=0
+            job.Text="Job ID: "..tostring(server.id or "Unavailable")
+            job.TextColor3=Color3.fromRGB(145,190,220)
+            job.Font=Enum.Font.Gotham
+            job.TextSize=9
+            job.TextXAlignment=Enum.TextXAlignment.Left
+            job.TextTruncate=Enum.TextTruncate.AtEnd
+            job.ClipsDescendants=true
+            job.ZIndex=43
+            job.Parent=card
+            Instance.new("UICorner",job).CornerRadius=UDim.new(0,6)
+            job.Activated:Connect(function()
+                if type(setclipboard)=="function" then pcall(setclipboard,tostring(server.id or "")) end
+            end)
+
+            -- Restored player-capacity slider. It is display-only and uses just
+            -- two lightweight Frames per card (track + fill), not a draggable Slider.
+            local sliderBg=Instance.new("Frame")
+            sliderBg.Name="PlayerCapacitySlider"
+            sliderBg.Size=UDim2.new(1,-100,0,7)
+            sliderBg.Position=UDim2.new(0,10,0,57)
+            sliderBg.BackgroundColor3=Color3.fromRGB(67,75,88)
+            sliderBg.BorderSizePixel=0
+            sliderBg.ZIndex=43
+            sliderBg.Parent=card
+            Instance.new("UICorner",sliderBg).CornerRadius=UDim.new(1,0)
+            local sliderFill=Instance.new("Frame")
+            sliderFill.Name="PlayerCapacityFill"
+            sliderFill.Size=UDim2.new(ratio,0,1,0)
+            sliderFill.BackgroundColor3=(ratio>=1 and Color3.fromRGB(190,85,85) or Color3.fromRGB(91,164,133))
+            sliderFill.BorderSizePixel=0
+            sliderFill.ZIndex=44
+            sliderFill.Parent=sliderBg
+            Instance.new("UICorner",sliderFill).CornerRadius=UDim.new(1,0)
+
+            local join=Instance.new("TextButton")
+            join.Name="JoinServerButton"
+            join.Size=UDim2.new(0,72,0,32)
+            join.Position=UDim2.new(1,-82,0.5,-16)
+            join.BackgroundColor3=Color3.fromRGB(53,126,100)
+            join.BorderSizePixel=0
+            join.Text="JOIN"
+            join.TextColor3=Color3.new(1,1,1)
+            join.Font=Enum.Font.GothamBold
+            join.TextSize=10
+            join.ZIndex=43
+            join.Parent=card
+            Instance.new("UICorner",join).CornerRadius=UDim.new(0,7)
+            local isCurrent=tostring(server.id)==tostring(game.JobId)
+            local isFull=maximum>0 and playing>=maximum
+            if isCurrent or isFull then
+                join.Text=isCurrent and "CURRENT" or "FULL"
+                join.BackgroundColor3=Color3.fromRGB(56,63,76)
+                join.Active=false
+                join.AutoButtonColor=false
+            else
+                join.Activated:Connect(function()
+                    S.ServerHopperStatus.Text="Joining selected server..."
+                    local ok,err=pcall(function()
+                        game:GetService("TeleportService"):TeleportToPlaceInstance(game.PlaceId,tostring(server.id),player)
+                    end)
+                    if not ok then
+                        S.ServerHopperStatus.Text="Join failed: "..tostring(err)
+                        writeMusicPlayerDebug("Server join failed: "..tostring(err),"ERROR")
+                    end
+                end)
+            end
+            y=y+88
+            -- Spread instance creation over frames to avoid a single 100-card hitch.
+            if index%10==0 then task.wait() end
+        end
+        if myRenderToken~=serverRenderToken then return end
+        S.ServerHopperFooter.Visible=true
+        S.ServerLoadMoreButton.Visible=true
+        S.ServerLoadMoreButton.Active=S.ServerHopperCursor~=nil and not S.ServerHopperLoading
+        S.ServerLoadMoreButton.AutoButtonColor=S.ServerHopperCursor~=nil and not S.ServerHopperLoading
+        S.ServerLoadMoreButton.Text=S.ServerHopperLoading and "LOADING..." or (S.ServerHopperCursor and "LOAD MORE SERVERS" or "NO MORE SERVERS")
+        S.ServerLoadMoreButton.TextColor3=S.ServerHopperCursor and Color3.fromRGB(232,236,244) or Color3.fromRGB(150,158,170)
+        S.ServerHopperList.CanvasSize=UDim2.new(0,0,0,y+8)
+        task.defer(function()
+            if S.ServerScrollToEdgeButton then S.ServerScrollToEdgeButton.Visible=true end
+        end)
+    end
+    local function loadPublicServers(reset)
+        if S.ServerHopperLoading then return end
+        if reset then S.ServerHopperServers={}; S.ServerHopperCursor=nil end
+        S.ServerHopperLoading=true
+        S.ServerHopperStatus.Text="Loading public servers..."
+        -- Load up to 100 servers per API page. Capacity bars are lightweight
+        -- Frames, and row creation is spread across frames to reduce UI spikes.
+        local url="https://games.roblox.com/v1/games/"..tostring(game.PlaceId).."/servers/Public?limit=100&sortOrder=Desc"
+        if not reset and S.ServerHopperCursor then
+            url=url.."&cursor="..HttpService:UrlEncode(S.ServerHopperCursor)
+        end
+        task.spawn(function()
+            local decoded,statusCode,requestError=serverHttpJson(url)
+            if decoded and type(decoded.data)=="table" then
+                local seen={}
+                for _,item in ipairs(S.ServerHopperServers) do seen[tostring(item.id)]=true end
+                for _,item in ipairs(decoded.data) do
+                    if item.id and not seen[tostring(item.id)] then table.insert(S.ServerHopperServers,item); seen[tostring(item.id)]=true end
+                end
+                S.ServerHopperCursor=decoded.nextPageCursor
+                S.ServerHopperStatus.Text=tostring(#S.ServerHopperServers).." public servers loaded"
+            else
+                S.ServerHopperStatus.Text=serverLoadFailureText(decoded,statusCode,requestError)
+                writeMusicPlayerDebug("Server Hopper request failed; HTTP status="..tostring(statusCode).."; error="..tostring(requestError).."; response="..tostring(decoded and HttpService:JSONEncode(decoded) or "no decoded response"),"ERROR")
+            end
+            S.ServerHopperLoading=false
+            renderServerRows()
+        end)
+    end
+    S.ServerLoadMoreButton.Activated:Connect(function()
+        if S.ServerHopperLoading or not S.ServerHopperCursor then return end
+        loadPublicServers(false)
+    end)
+    local function updateServerScrollEdgeButton()
+        if not S.ServerHopperList or not S.ServerScrollToEdgeButton then return end
+        local maxY=math.max(0,S.ServerHopperList.CanvasSize.Y.Offset-S.ServerHopperList.AbsoluteWindowSize.Y)
+        local atBottom=maxY>0 and S.ServerHopperList.CanvasPosition.Y>=maxY-8
+        S.ServerScrollToEdgeButton.Text=atBottom and "↑" or "↓"
+        S.ServerScrollToEdgeButton.Visible=true
+        S.ServerScrollToEdgeButton.Active=maxY>8
+        S.ServerScrollToEdgeButton.AutoButtonColor=maxY>8
+        S.ServerScrollToEdgeButton.TextColor3=maxY>8 and Color3.new(1,1,1) or Color3.fromRGB(145,150,160)
+    end
+    S.ServerHopperList:GetPropertyChangedSignal("CanvasPosition"):Connect(updateServerScrollEdgeButton)
+    S.ServerHopperList:GetPropertyChangedSignal("CanvasSize"):Connect(updateServerScrollEdgeButton)
+    S.ServerHopperList:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(updateServerScrollEdgeButton)
+    -- Server Hopper title/header stays fixed; only the server list scrolls.
+    S.ServerScrollToEdgeButton.Activated:Connect(function()
+        local maxY=math.max(0,S.ServerHopperList.CanvasSize.Y.Offset-S.ServerHopperList.AbsoluteWindowSize.Y)
+        if maxY<=8 then return end
+        local atBottom=S.ServerHopperList.CanvasPosition.Y>=maxY-8
+        local target=atBottom and 0 or maxY
+        TweenService:Create(S.ServerHopperList,TweenInfo.new(0.32,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{
+            CanvasPosition=Vector2.new(0,target)
+        }):Play()
+    end)
+    task.defer(updateServerScrollEdgeButton)
+    S.ServerSortButton.Activated:Connect(function()
+        S.ServerSortMost=not S.ServerSortMost
+        S.ServerSortButton.Text=S.ServerSortMost and "MOST PLAYERS" or "LESS PLAYERS"
+        renderServerRows()
+        task.defer(updateServerScrollEdgeButton)
+    end)
+    local lastServerRefreshAt=0
+    S.ServerRefreshButton.Activated:Connect(function()
+        local now=os.clock()
+        if S.ServerHopperLoading or (now-lastServerRefreshAt)<0.8 then return end
+        lastServerRefreshAt=now
+        S.ServerHopperList.CanvasPosition=Vector2.new(0,0)
+        S.ServerHopperStatus.Text="Refreshing public servers..."
+        loadPublicServers(true)
+    end)
+    S.ServerCloseButton.Activated:Connect(function()
+        S.ServerHopperView.Visible=false
+        S.InfoExtraFrame.Visible=true
+        S.InfoExtraFrame.ScrollingEnabled=true
+        S.InfoExtraFrame.Active=true
+    end)
+    S.ServerHopperCard.Activated:Connect(function()
+        if S.ProfileDetails then S.ProfileDetails.Visible=false end
+        if S.ProfileDetailHeader then S.ProfileDetailHeader.Visible=false end
+        if S.ExtraGameDetails then S.ExtraGameDetails.Visible=false end
+        if detailHeader then detailHeader.Visible=false end
+        S.InfoExtraFrame.CanvasPosition=Vector2.new(0,0)
+        S.ServerHopperView.Visible=true
+        S.InfoExtraFrame.Visible=false
+        if #S.ServerHopperServers==0 then loadPublicServers(true) end
+    end)
     S.ExtraDataLockLabel=Instance.new("TextLabel")
     S.ExtraDataLockLabel.Name="ExtraDataLockedPrompt"
     S.ExtraDataLockLabel.Size=UDim2.new(1,-24,0,90)
@@ -4036,20 +5326,6 @@ Green Show button to restore
     S.UpdInfoText.TextXAlignment=Enum.TextXAlignment.Left
     S.UpdInfoText.TextYAlignment=Enum.TextYAlignment.Top
     S.UpdInfoText.Parent=S.UpdInfoScroll
-
-    S.UpdCloseButton=Instance.new("TextButton")
-    S.UpdCloseButton.Size=UDim2.new(0,28,0,25)
-    S.UpdCloseButton.Position=UDim2.new(1,-38,0,5)
-    S.UpdCloseButton.BackgroundColor3=Color3.fromRGB(200,70,70)
-    S.UpdCloseButton.BorderSizePixel=0
-    S.UpdCloseButton.Text="X"
-    S.UpdCloseButton.TextColor3=Color3.fromRGB(255,255,255)
-    S.UpdCloseButton.Font=Enum.Font.GothamBold
-    S.UpdCloseButton.TextSize=12
-    S.UpdCloseButton.Visible=false
-    S.UpdCloseButton.Parent=S.InfoUpdFrame
-    S.UpdCloseButton.ZIndex=20
-    Instance.new("UICorner",S.UpdCloseButton).CornerRadius=UDim.new(0,5)
 
     local updateVersionTexts={
         ["1.0"]=[[VERSION 1.0
@@ -4164,7 +5440,6 @@ FIXES
         S.UpdInfoText.Text=updateVersionTexts[version] or "text"
         S.UpdInfoScroll.CanvasPosition=Vector2.new(0,0)
         S.UpdInfoScroll.Visible=true
-        S.UpdCloseButton.Visible=true
         local t=S.themes[S.currentTheme] or S.themes["Default"]
         for i,b in ipairs(S.UpdVersionButtons) do
             b.BackgroundColor3=(i==index) and t.tabActive or t.tabInactive
@@ -4180,28 +5455,37 @@ FIXES
         end)
     end
 
-    S.UpdCloseButton.MouseButton1Click:Connect(function()
-        S.UpdInfoScroll.Visible=false
-        S.UpdCloseButton.Visible=false
-        for _,b in ipairs(S.UpdVersionButtons) do
-            b.BackgroundColor3=Color3.fromRGB(60,65,72)
-        end
-    end)
+    -- Open Update Log on version 1.0 by default; versions switch in-place.
+    showUpdateVersion("1.0",1)
 
-    S.InfoHowTab.MouseButton1Click:Connect(function()
+    local function closeExtraDataOverlaysForTabSwitch()
+        -- These views are siblings of the tab content (not children of Extra Data),
+        -- so every tab change must explicitly close each overlay.
+        if S.ExtraGameDetails then S.ExtraGameDetails.Visible=false end
+        if S.ProfileDetails then S.ProfileDetails.Visible=false end
+        if S.ServerHopperView then S.ServerHopperView.Visible=false end
+        if S.InfoExtraFrame then S.InfoExtraFrame.Visible=false end
+        if detailHeader then detailHeader.Visible=false end
+        if S.ProfileDetailHeader then S.ProfileDetailHeader.Visible=false end
+    end
+
+    S.InfoHowTab.Activated:Connect(function()
+        closeExtraDataOverlaysForTabSwitch()
         S.InfoHowFrame.Visible=true; S.InfoDataFrame.Visible=false; S.InfoUpdFrame.Visible=false; if S.InfoExtraFrame then S.InfoExtraFrame.Visible=false end
         local t=S.themes[S.currentTheme] or S.themes["Default"]
         S.InfoHowTab.BackgroundColor3=t.tabActive; S.InfoDataTab.BackgroundColor3=t.tabInactive; S.InfoUpdTab.BackgroundColor3=t.tabInactive; if S.InfoExtraTab then S.InfoExtraTab.BackgroundColor3=t.tabInactive end
     end)
 
-    S.InfoDataTab.MouseButton1Click:Connect(function()
+    S.InfoDataTab.Activated:Connect(function()
+        closeExtraDataOverlaysForTabSwitch()
         S.InfoHowFrame.Visible=false; S.InfoDataFrame.Visible=true; S.InfoUpdFrame.Visible=false; if S.InfoExtraFrame then S.InfoExtraFrame.Visible=false end
         local t=S.themes[S.currentTheme] or S.themes["Default"]
         S.InfoHowTab.BackgroundColor3=t.tabInactive; S.InfoDataTab.BackgroundColor3=t.tabActive; S.InfoUpdTab.BackgroundColor3=t.tabInactive; if S.InfoExtraTab then S.InfoExtraTab.BackgroundColor3=t.tabInactive end
         updateDataPanel()
     end)
 
-    S.InfoUpdTab.MouseButton1Click:Connect(function()
+    S.InfoUpdTab.Activated:Connect(function()
+        closeExtraDataOverlaysForTabSwitch()
         S.InfoHowFrame.Visible=false; S.InfoDataFrame.Visible=false; S.InfoUpdFrame.Visible=true; if S.InfoExtraFrame then S.InfoExtraFrame.Visible=false end
         local t=S.themes[S.currentTheme] or S.themes["Default"]
         S.InfoHowTab.BackgroundColor3=t.tabInactive; S.InfoDataTab.BackgroundColor3=t.tabInactive; S.InfoUpdTab.BackgroundColor3=t.tabActive; if S.InfoExtraTab then S.InfoExtraTab.BackgroundColor3=t.tabInactive end
@@ -4228,8 +5512,6 @@ FIXES
     end
     local extraPlaceName="Loading..."
     local extraOriginalPlaceName=""
-    local cachedServerFriendCount=0
-    local lastFriendCountRefresh=0
     S.totalFriendCount="Loading..."
     task.spawn(function()
         local total=0
@@ -4242,6 +5524,52 @@ FIXES
             end
         end)
         S.totalFriendCount=ok and tostring(total) or "Unavailable"
+    end)
+    S.onlineFriendCount="Loading..."
+    local function refreshOnlineFriendCount()
+        local count=nil
+        -- Prefer the Roblox Players API; it is the native online-friends query.
+        local ok,native=pcall(function()
+            local friends=Players:GetFriendsOnline(player.UserId,200)
+            local total=0
+            for _,friend in ipairs(friends) do
+                if type(friend)=="table" then total=total+1 end
+            end
+            return total
+        end)
+        if ok then count=native end
+        -- Some clients/executors do not expose GetFriendsOnline; fall back to
+        -- Roblox's public online-friends endpoint when HTTP is available.
+        if count==nil then
+            local url="https://friends.roblox.com/v1/users/"..tostring(player.UserId).."/friends/online"
+            local body=nil
+            pcall(function()
+                local req=nil
+                if type(request)=="function" then req=request
+                elseif type(http_request)=="function" then req=http_request
+                elseif syn and type(syn.request)=="function" then req=syn.request end
+                if req then
+                    local response=req({Url=url,Method="GET",Headers={["Accept"]="application/json"}})
+                    if response then body=response.Body or response.body end
+                end
+            end)
+            if type(body)~="string" or body=="" then
+                pcall(function() body=game:HttpGet(url) end)
+            end
+            if type(body)=="string" and body~="" then
+                local decodedOk,decoded=pcall(function() return HttpService:JSONDecode(body) end)
+                if decodedOk and type(decoded)=="table" and type(decoded.data)=="table" then
+                    count=#decoded.data
+                end
+            end
+        end
+        S.onlineFriendCount=count~=nil and tostring(count) or "Unavailable"
+    end
+    task.spawn(function()
+        while S.InfoExtraFrame and S.InfoExtraFrame.Parent and isCurrentExecution() do
+            refreshOnlineFriendCount()
+            task.wait(60)
+        end
     end)
     local function setExtraData(key,value)
         value=tostring(value or "N/A")
@@ -4269,26 +5597,21 @@ FIXES
         setExtraData("Place ID",game.PlaceId)
         setExtraData("Job ID",game.JobId~="" and game.JobId or "Studio / unavailable")
         setExtraData("Place Name",extraPlaceName)
-        if os.clock()-lastFriendCountRefresh>=30 then
-            lastFriendCountRefresh=os.clock()
-            cachedServerFriendCount=0
-            for _,other in ipairs(Players:GetPlayers()) do
-                if other~=player then
-                    local ok,isFriend=pcall(function() return player:IsFriendsWith(other.UserId) end)
-                    if ok and isFriend then cachedServerFriendCount=cachedServerFriendCount+1 end
-                end
-            end
-        end
-        setExtraData("Friends In This Server",cachedServerFriendCount)
         setExtraData("Original Place Name",extraOriginalPlaceName~="" and extraOriginalPlaceName or "Unavailable")
         local accountAgeDays=0; pcall(function() accountAgeDays=player.AccountAge end)
         local runtimeSeconds=getTotalRuntimeSeconds()
         local rd=math.floor(runtimeSeconds/86400); local rh=math.floor(runtimeSeconds%86400/3600); local rm=math.floor(runtimeSeconds%3600/60); local rs=runtimeSeconds%60
         local runtimeText=string.format("%dd %dh %dm %ds",rd,rh,rm,rs)
-        if S.ExtraSummaryRows then
-            if S.ExtraSummaryRows["Account Age"] then S.ExtraSummaryRows["Account Age"].Text="  Account Age: "..tostring(accountAgeDays).." days" end
-            if S.ExtraSummaryRows["Total Runtime"] then S.ExtraSummaryRows["Total Runtime"].Text="  Total Runtime: "..runtimeText end
-            if S.ExtraSummaryRows["Total Friends"] then S.ExtraSummaryRows["Total Friends"].Text="  Total Friends: "..tostring(S.totalFriendCount or "Unavailable") end
+        if S.ServerHopperRuntimeLabel then
+            S.ServerHopperRuntimeLabel.Text="Total Runtime: "..runtimeText
+        end
+        if S.ProfileDetailRows then
+            if S.ProfileDetailRows["Display Name"] then S.ProfileDetailRows["Display Name"].Text="  Display Name: "..tostring(player.DisplayName) end
+            if S.ProfileDetailRows["Username"] then S.ProfileDetailRows["Username"].Text="  Username: @"..tostring(player.Name) end
+            if S.ProfileDetailRows["Account ID"] then S.ProfileDetailRows["Account ID"].Text="  Account ID: "..tostring(player.UserId) end
+            if S.ProfileDetailRows["Account Age"] then S.ProfileDetailRows["Account Age"].Text="  Account Age: "..tostring(accountAgeDays).." days" end
+            if S.ProfileDetailRows["Total Friends"] then S.ProfileDetailRows["Total Friends"].Text="  Total Friends: "..tostring(S.totalFriendCount or "Unavailable") end
+            if S.ProfileDetailRows["Online Friends"] then S.ProfileDetailRows["Online Friends"].Text="  Online Friends: "..tostring(S.onlineFriendCount or "Loading...") end
         end
         if S.ExtraGameEnglishName and S.ExtraGameEnglishName.Text~=extraPlaceName then
             S.ExtraGameEnglishName.Text=extraPlaceName
@@ -4428,31 +5751,69 @@ FIXES
         end)
         updateExtraData()
     end)
+    -- Keep the displayed player count current immediately when the roster changes.
+    Players.PlayerAdded:Connect(function()
+        task.defer(function() if isCurrentExecution() then updateExtraData() end end)
+    end)
+    Players.PlayerRemoving:Connect(function()
+        task.defer(function() if isCurrentExecution() then updateExtraData() end end)
+    end)
+    local fpsFrameCount=0
+    local fpsWindowStart=os.clock()
+    S.FPSRenderConnection=RunService.RenderStepped:Connect(function()
+        fpsFrameCount=fpsFrameCount+1
+    end)
     task.spawn(function()
         local lastRuntimeSave=0
         while S.InfoExtraFrame and S.InfoExtraFrame.Parent and isCurrentExecution() do
-            if S.InfoExtraFrame.Visible then updateExtraData() end
+            local fpsNow=os.clock()
+            local fpsElapsed=fpsNow-fpsWindowStart
+            if fpsElapsed>=1 then
+                local measuredFPS=math.floor((fpsFrameCount/fpsElapsed)+0.5)
+                fpsFrameCount=0
+                fpsWindowStart=fpsNow
+                setExtraData("FPS",tostring(measuredFPS).." FPS")
+            end
+            -- The details view is an overlay and intentionally hides InfoExtraFrame.
+            -- Keep ping/player rows live in either the overview or Game/Server Info.
+            if (S.InfoExtraFrame and S.InfoExtraFrame.Visible)
+                or (S.ExtraGameDetails and S.ExtraGameDetails.Visible) then
+                updateExtraData()
+            end
             if os.clock()-lastRuntimeSave>=10 then saveTotalRuntime(); lastRuntimeSave=os.clock() end
             task.wait(1)
         end
         saveTotalRuntime()
+        if S.FPSRenderConnection then S.FPSRenderConnection:Disconnect(); S.FPSRenderConnection=nil end
     end)
     pcall(function()
         if game.BindToClose then game:BindToClose(saveTotalRuntime) end
     end)
 
     S.InfoExtraTab.Activated:Connect(function()
+        closeExtraDataOverlaysForTabSwitch()
         S.InfoHowFrame.Visible=false; S.InfoDataFrame.Visible=false; S.InfoUpdFrame.Visible=false; S.InfoExtraFrame.Visible=true
+        if S.ProfileDetails then S.ProfileDetails.Visible=false end
+        if S.ProfileDetailHeader then S.ProfileDetailHeader.Visible=false end
+        if S.ExtraGameDetails then S.ExtraGameDetails.Visible=false end
+        if detailHeader then detailHeader.Visible=false end
+        if S.ServerHopperView then S.ServerHopperView.Visible=false end
+        S.InfoExtraFrame.Visible=true
+        S.InfoExtraFrame.ScrollingEnabled=true
         local t=S.themes[S.currentTheme] or S.themes["Default"]
         S.InfoHowTab.BackgroundColor3=t.tabInactive; S.InfoDataTab.BackgroundColor3=t.tabInactive; S.InfoUpdTab.BackgroundColor3=t.tabInactive; S.InfoExtraTab.BackgroundColor3=t.tabActive
         if not S.isKeyCorrect then
             S.ExtraDataLockLabel.Visible=true
             S.ExtraGameImage.Visible=false; S.ExtraGameTitleCard.Visible=false; S.ExtraGameDetails.Visible=false
+            if S.UserProfileCard then S.UserProfileCard.Visible=false end
+            if S.ServerHopperRuntimeLabel then S.ServerHopperRuntimeLabel.Visible=false end
             showNotification("Extra Data", "Enter the secret key first!", 2)
             return
         end
         S.ExtraDataLockLabel.Visible=false
         S.ExtraGameImage.Visible=true; S.ExtraGameTitleCard.Visible=true
+        if S.UserProfileCard then S.UserProfileCard.Visible=true end
+        if S.ServerHopperRuntimeLabel then S.ServerHopperRuntimeLabel.Visible=true end
         updateExtraData()
     end)
 
@@ -5198,13 +6559,32 @@ FIXES
         S._closingPlayer=true
         -- X means a real close: cancel any already-queued teleport launch once,
         -- without changing the user's saved Auto Execute preference.
-        sharedExecutionEnv.__BRO_MP3_PLAYER_CANCEL_QUEUED_ONCE = true
+        local latestGeneration=math.max(
+            autoExecCancelGeneration,
+            tonumber(sharedExecutionEnv[AUTOEXEC_CANCEL_GENERATION_KEY]) or 0
+        )
+        pcall(function()
+            if type(readfile)=="function" and type(isfile)=="function" and isfile(AUTOEXEC_CANCEL_FILE) then
+                latestGeneration=math.max(latestGeneration,tonumber(readfile(AUTOEXEC_CANCEL_FILE)) or 0)
+            end
+        end)
+        autoExecCancelGeneration=latestGeneration+1
+        sharedExecutionEnv[AUTOEXEC_CANCEL_GENERATION_KEY]=autoExecCancelGeneration
+        pcall(function() if type(writefile)=="function" then writefile(AUTOEXEC_CANCEL_FILE,tostring(autoExecCancelGeneration)) end end)
+        -- Also invalidate callbacks queued by older player versions.
+        sharedExecutionEnv.__BRO_MP3_PLAYER_CANCEL_QUEUED_ONCE=true
+        -- X is the combined close + Auto Execute OFF action. Persist OFF so
+        -- already-queued callbacks fail their settings check after teleport,
+        -- even if the executor resets its shared environment during the hop.
+        S.autoExecuteEnabled = false
+        pcall(saveSettings)
         pcall(function() if S.playlistCheckConnection then S.playlistCheckConnection:Disconnect(); S.playlistCheckConnection=nil end end)
         pcall(stopMusic)
         pcall(function() for _,container in ipairs({workspace,SoundService}) do for _,obj in ipairs(container:GetDescendants()) do if obj:IsA("Sound") and obj.Name=="MusicPlayerSound" then obj:Stop(); obj:Destroy() end end end end)
         pcall(function() if S.ScreenGui then S.ScreenGui:Destroy() end end)
         pcall(function() if S.MiniScreenGui then S.MiniScreenGui:Destroy() end end)
         pcall(function() if S.ExtraMiniScreenGui then S.ExtraMiniScreenGui:Destroy() end end)
+        pcall(function() if S.YouTubeArtworkTapConnection then S.YouTubeArtworkTapConnection:Disconnect(); S.YouTubeArtworkTapConnection=nil end end)
         pcall(function() if S.YouTubeScreenGui then S.YouTubeScreenGui:Destroy() end end)
         pcall(function() if S.hideButton then S.hideButton:Destroy() end end)
         pcall(function() if S.showButton and S.showButton.Parent then S.showButton.Parent:Destroy() end end)
@@ -5264,9 +6644,9 @@ FIXES
     S.MiniPlayToggle.MouseButton1Click:Connect(toggleMiniPlayMode)
     S.YouTubeModeToggle.Activated:Connect(toggleYouTubeMode)
     S.MiniShowButton.MouseButton1Click:Connect(function() toggleMiniPlayMode() end)
-    S.MiniRewindImageButton.MouseButton1Click:Connect(function() if not S.currentSound then return end; local nt=math.max(S.currentSound.TimePosition-10,0); S.currentSound.TimePosition=nt; if S.isPaused then S.pausedTimePosition=nt end; updateTimeDisplay() end)
+    S.MiniRewindImageButton.MouseButton1Click:Connect(function() seekMusicBySeconds(-10) end)
     S.MiniPauseImageButton.MouseButton1Click:Connect(function() if not S.currentSound then return end; togglePause() end)
-    S.MiniForwardImageButton.MouseButton1Click:Connect(function() if not S.currentSound then return end; local nt=math.min(S.currentSound.TimePosition+10,S.currentSound.TimeLength); S.currentSound.TimePosition=nt; if S.isPaused then S.pausedTimePosition=nt end; updateTimeDisplay() end)
+    S.MiniForwardImageButton.MouseButton1Click:Connect(function() seekMusicBySeconds(10) end)
     
     createHideShowButtons()
     -- Optional auto-hide: hide when at least 35% of the main window area is outside the viewport.
@@ -5339,9 +6719,180 @@ local function runInitStep(name, fn)
     else
         warn("[MusicPlayer] "..name.." FAILED")
         warn(err)
+        writeMusicPlayerDebug("Initialization step '"..tostring(name).."' failed: "..tostring(err),"ERROR")
         print("[MusicPlayer] "..name.." FAILED: "..tostring(err))
     end
     return ok
+end
+
+-- ========== FIRST-RUN WELCOME SCREEN ==========
+showFirstRunWelcome = function()
+    local alreadySeen = false
+    pcall(function()
+        if type(isfile) == "function" and type(readfile) == "function" and isfile(WELCOME_SEEN_FILE) then
+            alreadySeen = tostring(readfile(WELCOME_SEEN_FILE) or "") == "seen"
+        end
+    end)
+    if alreadySeen or sharedExecutionEnv.__BRO_MP3_WELCOME_SEEN == true then
+        return false
+    end
+    if not S.ScreenGui or not S.ScreenGui.Parent then return false end
+
+    -- Keep every player layout hidden until the user confirms the welcome screen.
+    for _, gui in ipairs({S.ScreenGui, S.MiniScreenGui, S.ExtraMiniScreenGui, S.YouTubeScreenGui}) do
+        if gui and gui.Parent then gui.Enabled = false end
+    end
+    S.isGuiHidden = false
+    S.firstRunWelcomePending = true
+    S.firstRunWelcomeCompleted = false
+    S.youtubeModeEnabled = false
+    S.extraMiniPlayMode = false
+    S.miniPlayMode = false
+
+    local welcomeGui = Instance.new("ScreenGui")
+    welcomeGui.Name = "MusicPlayerWelcomeGui"
+    welcomeGui.ResetOnSpawn = false
+    welcomeGui.IgnoreGuiInset = true
+    welcomeGui.DisplayOrder = 100001
+    welcomeGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    welcomeGui.Parent = GUI_PARENT
+
+    local backdrop = Instance.new("Frame")
+    backdrop.Name = "GlassBackdrop"
+    backdrop.Size = UDim2.fromScale(1, 1)
+    backdrop.BackgroundColor3 = Color3.fromRGB(150, 150, 150)
+    backdrop.BackgroundTransparency = 0.5
+    backdrop.BorderSizePixel = 0
+    backdrop.Parent = welcomeGui
+    addBlueCornerGlows(backdrop, 1)
+
+    local card = Instance.new("Frame")
+    card.Name = "WelcomeGlassCard"
+    card.AnchorPoint = Vector2.new(0.5, 0.5)
+    card.Position = UDim2.fromScale(0.5, 0.5)
+    card.Size = UDim2.new(0, 360, 0, 190)
+    card.BackgroundColor3 = Color3.fromRGB(150, 150, 150)
+    card.BackgroundTransparency = 0.5
+    card.BorderSizePixel = 0
+    card.ZIndex = 5
+    card.Parent = backdrop
+    Instance.new("UICorner", card).CornerRadius = UDim.new(0, 18)
+    local welcomeOutline = Instance.new("UIStroke")
+    welcomeOutline.Thickness = 3
+    welcomeOutline.Color = Color3.fromRGB(80, 80, 80)
+    welcomeOutline.Parent = card
+    task.spawn(function()
+        local i = 1
+        while welcomeOutline and welcomeOutline.Parent do
+            local colors = (S.currentTheme == "Neon Light")
+                and {Color3.fromRGB(0,220,255), Color3.fromRGB(165,105,255)}
+                or ((S.currentTheme == "Astro")
+                    and {Color3.fromRGB(0,238,255), Color3.fromRGB(165,80,255), Color3.fromRGB(255,70,220), Color3.fromRGB(80,110,255)}
+                    or {Color3.fromRGB(255,50,50), Color3.fromRGB(255,150,50), Color3.fromRGB(255,255,50), Color3.fromRGB(50,255,50), Color3.fromRGB(50,150,255), Color3.fromRGB(150,50,255), Color3.fromRGB(255,50,255)})
+            if i > #colors then i = 1 end
+            TweenService:Create(welcomeOutline, TweenInfo.new(2), {Color = colors[i]}):Play()
+            i = i + 1
+            task.wait(2)
+        end
+    end)
+    local cardGradient = Instance.new("UIGradient")
+    cardGradient.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(35, 105, 255)),
+        ColorSequenceKeypoint.new(0.48, Color3.fromRGB(35, 155, 255)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(105, 190, 255)),
+    })
+    cardGradient.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.18),
+        NumberSequenceKeypoint.new(0.5, 0.34),
+        NumberSequenceKeypoint.new(1, 0.18),
+    })
+    cardGradient.Rotation = 25
+    cardGradient.Parent = card
+
+    local title = Instance.new("TextLabel")
+    title.BackgroundTransparency = 1
+    title.Position = UDim2.new(0, 18, 0, 35)
+    title.Size = UDim2.new(1, -36, 0, 62)
+    title.Font = Enum.Font.GothamBold
+    title.Text = ""
+    title.TextWrapped = true
+    title.TextColor3 = Color3.fromRGB(248, 252, 255)
+    title.TextSize = 19
+    title.TextXAlignment = Enum.TextXAlignment.Center
+    title.ZIndex = 6
+    title.Parent = card
+
+    local welcomeButton = Instance.new("TextButton")
+    welcomeButton.Name = "WelcomeUseButton"
+    welcomeButton.AnchorPoint = Vector2.new(0.5, 0)
+    welcomeButton.Position = UDim2.new(0.5, 0, 0, 112)
+    welcomeButton.Size = UDim2.new(1, -52, 0, 46)
+    welcomeButton.BackgroundColor3 = Color3.fromRGB(170, 170, 170)
+    welcomeButton.BorderSizePixel = 0
+    welcomeButton.AutoButtonColor = true
+    welcomeButton.Font = Enum.Font.GothamBold
+    welcomeButton.Text = ""
+    welcomeButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+    welcomeButton.TextSize = 15
+    welcomeButton.ZIndex = 6
+    welcomeButton.Parent = card
+    Instance.new("UICorner", welcomeButton).CornerRadius = UDim.new(0, 12)
+    local buttonGradient = Instance.new("UIGradient")
+    buttonGradient.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(35, 105, 255)),
+        ColorSequenceKeypoint.new(0.48, Color3.fromRGB(35, 155, 255)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(105, 190, 255))
+    })
+    buttonGradient.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.12),
+        NumberSequenceKeypoint.new(0.5, 0.24),
+        NumberSequenceKeypoint.new(1, 0.12)
+    })
+    buttonGradient.Rotation = 0
+    buttonGradient.Parent = welcomeButton
+
+    -- Print each line once, character by character; no other welcome labels.
+    local titleText = "Welcome to use GitHub MP3 Player"
+    local buttonText = "Start Now!"
+    local welcomeReady = false
+    task.spawn(function()
+        for i = 1, #titleText do
+            if not title.Parent then return end
+            title.Text = string.sub(titleText, 1, i)
+            task.wait(0.035)
+        end
+        for i = 1, #buttonText do
+            if not welcomeButton.Parent then return end
+            welcomeButton.Text = string.sub(buttonText, 1, i)
+            task.wait(0.055)
+        end
+        welcomeReady = true
+    end)
+
+    welcomeButton.MouseButton1Click:Connect(function()
+        if not welcomeReady then return end
+        pcall(function()
+            if type(writefile) == "function" then writefile(WELCOME_SEEN_FILE, "seen") end
+        end)
+        sharedExecutionEnv.__BRO_MP3_WELCOME_SEEN = true
+        if welcomeGui and welcomeGui.Parent then welcomeGui:Destroy() end
+        if S.YouTubeScreenGui then S.YouTubeScreenGui.Enabled = false end
+        if S.ExtraMiniScreenGui then S.ExtraMiniScreenGui.Enabled = false end
+        if S.MiniScreenGui then S.MiniScreenGui.Enabled = false end
+        S.firstRunWelcomePending = false
+        S.firstRunWelcomeCompleted = true
+        S.youtubeModeEnabled = false
+        S.extraMiniPlayMode = false
+        S.miniPlayMode = false
+        S.isGuiHidden = false
+        if S.showButton then S.showButton.Visible = false end
+        if S.hideButton then S.hideButton.Visible = true end
+        if S.ScreenGui and S.ScreenGui.Parent then S.ScreenGui.Enabled = true end
+        if updateExtraMiniToggle then pcall(updateExtraMiniToggle) end
+        if updateMiniPlayToggle then pcall(updateMiniPlayToggle) end
+        pcall(savePlaybackState)
+    end)
+    return true
 end
 
 runInitStep("load settings/data",function()
@@ -5409,6 +6960,12 @@ if guiOK then
             -- controls visible, rather than leaving every button in its hidden
             -- startup state (including PreviousTrackButton).
             S.YouTubeControlsVisible = true
+            if S.PreviousTrackButton and S.PreviousTrackButton.Parent then
+                S.PreviousTrackButton.Visible=true
+                S.PreviousTrackButton.Active=true
+                S.PreviousTrackButton.ImageTransparency=0
+                S.PreviousTrackButton.ZIndex=12
+            end
             for _,button in ipairs(S.YouTubeControls or {}) do
                 if button and button.Parent then
                     button.Visible = true
@@ -5482,6 +7039,10 @@ if guiOK then
         playbackRestoreInProgress = true
         task.spawn(function()
             local ok = playMusicFromUrl(restoreUrl, restoreName, tonumber(previousPlaybackState.playlistIndex) or 0)
+            if not ok or not S.currentSound then
+                playbackRestoreInProgress = false
+                savePlaybackState()
+            end
             if ok and S.currentSound then
                 local restoredSound = S.currentSound
                 local deadline = os.clock() + 35
@@ -5531,9 +7092,14 @@ if guiOK then
                         updateTranslatableText(S.PauseButton, "⏸ PAUSE")
                     end
                     updateTimeDisplay()
-                    local restoreGuiMode = previousGuiMode or (previousPlaybackState and previousPlaybackState.guiMode) or "main"
+                    local restoreGuiMode = S.firstRunWelcomePending and "welcome" or (S.firstRunWelcomeCompleted and "main" or (previousGuiMode or (previousPlaybackState and previousPlaybackState.guiMode) or "main"))
                     if restoreGuiMode == "floatingBar" then restoreGuiMode = "main" end
-                    if restoreGuiMode == "hidden" then
+                    if restoreGuiMode == "welcome" then
+                        if S.YouTubeScreenGui then S.YouTubeScreenGui.Enabled = false end
+                        if S.ExtraMiniScreenGui then S.ExtraMiniScreenGui.Enabled = false end
+                        if S.MiniScreenGui then S.MiniScreenGui.Enabled = false end
+                        if S.ScreenGui then S.ScreenGui.Enabled = false end
+                    elseif restoreGuiMode == "hidden" then
                         S.hiddenReturnMode = (previousPlaybackState and previousPlaybackState.hiddenReturnMode) or previousHiddenReturnMode or S.hiddenReturnMode or "main"
                         S.isGuiHidden = true
                         if S.ExtraMiniScreenGui then S.ExtraMiniScreenGui.Enabled = false end
@@ -5599,6 +7165,12 @@ if guiOK then
 
     print("[MusicPlayer] Ready!")
     showNotification("GitHub MP3 Player","✅ GUI Loaded!",3)
+    if debugStorageCreated then
+        task.delay(0.6, function()
+            if showNotification then showNotification("Debug", "Debug folder and Debug.txt were created.", 3) end
+        end)
+        debugStorageCreated = false
+    end
 else
     finishLoadingGui()
     warn("[MusicPlayer] GUI creation failed. The script stopped before creating the player.")
