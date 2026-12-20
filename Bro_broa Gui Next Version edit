@@ -292,17 +292,17 @@ local function CreateGUI()
     })
 
     MainTab:CreateButton({
-        Name = "Anto chat gui",
+        Name = "Auto chat gui",
         Callback = function()
             local loadNotify = Rayfield:Notify({
                 Title = "Loading",
-                Content = "Initializing Anto chat gui...",
+                Content = "Initializing Auto chat gui...",
                 Duration = math.huge,
                 Image = 4483362458
             })
             
             local success, err = pcall(function()
-                loadstring(game:HttpGet('https://raw.githubusercontent.com/Bro-broa3/Bro_broa-scripts/refs/heads/main/Anto%20chat', true))()
+                loadstring(game:HttpGet('https://raw.githubusercontent.com/Bro-broa3/Bro_broa-scripts/refs/heads/main/Auto%20chat', true))()
             end)
             
             loadNotify:Destroy()
@@ -310,7 +310,7 @@ local function CreateGUI()
             if success then
                 Rayfield:Notify({
                     Title = "Success",
-                    Content = "Anto chat gui loaded!",
+                    Content = "Auto chat gui loaded!",
                     Duration = 3,
                     Image = 4483362458
                 })
@@ -462,11 +462,11 @@ local function CreateGUI()
     })
 
     MainTab:CreateButton({
-        Name = "troll mp3(random)",
+        Name = "Troll Phonk Meme",
         Callback = function()
             local loadNotify = Rayfield:Notify({
                 Title = "Loading",
-                Content = "Initializing troll mp3...",
+                Content = "Initializing troll phonk meme...",
                 Duration = math.huge,
                 Image = 4483362458
             })
@@ -480,7 +480,7 @@ local function CreateGUI()
             if success then
                 Rayfield:Notify({
                     Title = "Success",
-                    Content = "troll mp3 loaded!",
+                    Content = "troll phonk meme loaded!",
                     Duration = 3,
                     Image = 4483362458
                 })
@@ -1671,7 +1671,7 @@ local function CreateGUI()
     })
 
     SettingsTab:CreateButton({
-        Name = "safechat",
+        Name = "Safechat",
         Callback = function()
             local loadNotify = Rayfield:Notify({
                 Title = "Loading",
