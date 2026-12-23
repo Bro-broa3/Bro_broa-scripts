@@ -3052,24 +3052,74 @@ local function queueAutoExecute()
         end)
 
         if enabled then
-            -- Set the guard before fetching/executing; otherwise two queued
-            -- callbacks can both pass the check while the first is still loading.
-            sharedEnv[guardKey] = now
-            local source = nil
-            local primaryOK, primaryResult = pcall(function() return game:HttpGet(%q) end)
-            if primaryOK and type(primaryResult) == "string" and #primaryResult > 0
-                and not primaryResult:find("404: Not Found", 1, true) then
-                source = primaryResult
-            else
-                local fallbackOK, fallbackResult = pcall(function() return game:HttpGet(%q) end)
-                if fallbackOK and type(fallbackResult) == "string" and #fallbackResult > 0
-                    and not fallbackResult:find("404: Not Found", 1, true) then
-                    source = fallbackResult
+            -- Teleport callbacks can run before Roblox has finished loading the
+            -- destination place. Wait for the client, then retry transient HTTP failures.
+            pcall(function()
+                if not game:IsLoaded() then game.Loaded:Wait() end
+            end)
+            task.wait(3)
+
+            local function fetchScriptUrl(url)
+                local requestFn = nil
+                pcall(function()
+                    if type(request) == "function" then requestFn = request
+                    elseif type(http_request) == "function" then requestFn = http_request
+                    elseif type(syn) == "table" and type(syn.request) == "function" then requestFn = syn.request
+                    elseif type(http) == "table" and type(http.request) == "function" then requestFn = http.request end
+                end)
+
+                if requestFn then
+                    local requestOK, response = pcall(function()
+                        return requestFn({Url = url, Method = "GET"})
+                    end)
+                    if requestOK and type(response) == "table" then
+                        local status = tonumber(response.StatusCode or response.Status or response.status_code)
+                        local body = response.Body or response.body
+                        if type(body) == "string" and #body > 0
+                            and (not status or status == 200)
+                            and not body:find("404: Not Found", 1, true) then
+                            return body, nil
+                        end
+                    end
                 end
+
+                local getOK, bodyOrError = pcall(function() return game:HttpGet(url) end)
+                if getOK and type(bodyOrError) == "string" and #bodyOrError > 0
+                    and not bodyOrError:find("404: Not Found", 1, true) then
+                    return bodyOrError, nil
+                end
+                return nil, tostring(bodyOrError)
             end
-            assert(type(source) == "string" and #source > 0, "MP3 Player script download failed from both GitHub raw URLs")
+
+            local source = nil
+            local fetchErrors = {}
+            for attempt = 1, 3 do
+                local primarySource, primaryError = fetchScriptUrl(%q)
+                if primarySource then
+                    source = primarySource
+                    break
+                end
+                table.insert(fetchErrors, "primary attempt " .. attempt .. ": " .. tostring(primaryError))
+
+                local fallbackSource, fallbackError = fetchScriptUrl(%q)
+                if fallbackSource then
+                    source = fallbackSource
+                    break
+                end
+                table.insert(fetchErrors, "fallback attempt " .. attempt .. ": " .. tostring(fallbackError))
+
+                if attempt < 3 then task.wait(attempt * 2) end
+            end
+
+            assert(type(source) == "string" and #source > 0,
+                "Auto-execute download failed after retries: " .. table.concat(fetchErrors, " | "))
             if currentCancelGeneration() ~= queuedGeneration then return end
-            loadstring(source)()
+
+            -- Only set the launch guard after a valid response was obtained.
+            sharedEnv[guardKey] = os.clock()
+            local compiled, compileError = loadstring(source)
+            assert(type(compiled) == "function", "Downloaded script could not compile: " .. tostring(compileError))
+            compiled()
         end
     ]], AUTOEXEC_CANCEL_GENERATION_KEY, AUTOEXEC_CANCEL_FILE, autoExecCancelGeneration, SETTINGS_FILE, SETTINGS_FILE, AUTO_EXECUTE_SCRIPT_URL, AUTO_EXECUTE_SCRIPT_FALLBACK_URL)
     local ok = pcall(function() queueFn(queuedSource) end)
