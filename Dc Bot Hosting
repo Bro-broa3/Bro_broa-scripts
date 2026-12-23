@@ -1,0 +1,138 @@
+--[[
+Note:
+this only has messaging but its very easy to script replying, embeds, etc
+this script is mostly js to show yall its possible this will be VERY useful to scripts that are paying a lot of $ for bot hosting
+(only good if they have actively atleast 1+ people using the script at all times)
+IMPORTANT_
+needs websocket support
+
+>>made by @za1k on dc<<
+if u have any questions feel free to ask <3
+]]
+
+local http = game:GetService("HttpService")
+local ws_connect = WebSocket and WebSocket.connect or syn and syn.websocket and syn.websocket.connect
+local function bot(token, channels) 
+	local on_ready
+	local on_msg
+	local allowed = {}
+	local default_ch
+	local seq
+	local active = true 
+	local socket
+ 
+	if type(channels) == "table" then
+		for _, id in channels do
+			allowed[tostring(id)] = true
+			default_ch = default_ch or tostring(id)
+		end
+	elseif channels then
+		allowed[tostring(channels)] = true
+		default_ch = tostring(channels)
+	end
+ 
+
+	local function send(op, d)
+		if active and socket then
+			socket:Send(http:JSONEncode({ op = op, d = d })) 
+		end
+	end
+	local function connect()-- connects to the gateway w opsec
+		active = true
+		socket = ws_connect("wss://gateway.discord.gg/?v=9&encoding=json")
+
+		socket.OnMessage:Connect(function(msg_raw)
+			local ok, data = pcall(http.JSONDecode, http, msg_raw)
+			if not ok or type(data) ~= "table" then return end
+
+			if type(data.s) == "number" then
+				seq = data.s
+			end
+
+			if data.op == 10 then
+				task.spawn(function()-- keeps the socket alive (:
+					local interval = math.max(((data.d and data.d.heartbeat_interval) or 41250) / 1000, 1)
+					while active do 
+						task.wait(interval)
+						send(1, seq)
+					end
+				end)
+
+				send(2, {
+					token = token, 
+					 intents = 513,
+					properties = { os = "windows", browser = "za1k", device = "pc" }, -- w larp 😭
+				})
+			elseif data.op == 0 then
+				if data.t == "READY" and on_ready then 
+					task.spawn(on_ready, data.d and data.d.user)
+				elseif data.t == "MESSAGE_CREATE" and on_msg then
+					local msg =  data.d  
+					if not msg or (msg.author and msg.author.bot) then return end
+					local ch = tostring(msg.channel_id or "")
+					if next(allowed) and not allowed[ch] then return end
+					default_ch = default_ch or ch
+					task.spawn(on_msg, msg)
+				end
+			elseif data.op == 7 or data.op ==  9 then
+				active = false
+				pcall(function() socket:Close() end)
+				task.wait(2)
+				connect()
+			end
+		end) 
+
+		socket.OnClose:Connect(function()
+			active = false
+		end)
+	end
+ 
+	connect() 
+
+	return {
+		on = function(ev, fn)
+			if ev == "ready" then
+				on_ready = fn
+			elseif ev == "message" or ev == "msg" then
+				on_msg = fn
+			end
+		end,
+		msg = function(text, ch, embed) --sends to discord
+			local target = tostring(ch or default_ch or "")
+			if target == "" then return end
+			local body = { content = text ~= nil and tostring(text) or nil }
+			if embed then body.embeds = { embed } end
+			request({
+				Url = "https://discord.com/api/v9/channels/" .. target .. "/messages",
+				Method = "POST",
+				Headers = {
+					["Authorization"] = "Bot " .. token,
+					["Content-Type"] = "application/json",
+				},
+				Body = http:JSONEncode(body),
+			})
+		end,
+	}
+end
+
+-- usage
+local bottoken = "ur bot token" -- keep this as a var to stop env loggers from logging ur bot token
+local b = bot(bottoken, {}) -- empty channel table = any channels
+
+b.on("ready", function(user)
+	b.msg("hosting boiiii")
+end)
+
+b.on("message", function(msg)
+	if msg.content == "!ping" then
+		b.msg("pong", msg.channel_id)
+	elseif msg.content == "!say hi" then
+		b.msg("hi")
+	elseif msg.content == "!embed" then
+		b.msg(nil, msg.channel_id, {
+			title = "@za1k on dc",
+			description = "example embed bc im tuff",
+			color = 0x5865F2,
+		})
+	end
+end)
