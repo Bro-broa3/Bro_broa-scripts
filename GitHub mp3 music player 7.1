@@ -275,7 +275,16 @@ pcall(function()
         local stored=tonumber(readfile(AUTOEXEC_CANCEL_FILE))
         if stored and stored>autoExecCancelGeneration then autoExecCancelGeneration=stored end
     end
+    -- Advance the generation on every fresh script load. This invalidates any
+    -- stale teleport callback left behind by an earlier script version (for
+    -- example, a callback still pointing at the old 7.0 URL).
+    autoExecCancelGeneration=autoExecCancelGeneration+1
     sharedExecutionEnv[AUTOEXEC_CANCEL_GENERATION_KEY]=autoExecCancelGeneration
+    pcall(function()
+        if type(writefile)=="function" then
+            writefile(AUTOEXEC_CANCEL_FILE,tostring(autoExecCancelGeneration))
+        end
+    end)
 end)
 local AUTO_EXECUTE_SCRIPT_URL = "https://raw.githubusercontent.com/Bro-broa3/Bro_bro-scripts/refs/heads/main/GitHub%20mp3%20music%20player%207.1"
 
@@ -3024,7 +3033,9 @@ local function queueAutoExecute()
 
         -- Multiple queued callbacks can coexist; only a callback from the
         -- current, not-cancelled generation may launch the player.
-        local guardKey = "__BRO_MP3_PLAYER_AUTOEXEC_LAUNCH_GUARD"
+        -- Keep the guard version-specific so a stale callback from an older
+        -- player release cannot suppress the current 7.1 launch.
+        local guardKey = "__BRO_MP3_PLAYER_AUTOEXEC_LAUNCH_GUARD_71"
         local now = os.clock()
         local previousLaunch = tonumber(sharedEnv[guardKey])
         if previousLaunch and (now - previousLaunch) < 20 then
@@ -3042,12 +3053,16 @@ local function queueAutoExecute()
         end)
 
         if enabled then
-            -- Set the guard before fetching/executing; otherwise two queued
-            -- callbacks can both pass the check while the first is still loading.
-            sharedEnv[guardKey] = now
+            -- Fetch first: a failed/404 request must not lock out a valid retry.
             local source = game:HttpGet(%q)
-            assert(type(source) == "string" and #source > 0, "MP3 Player script URL is empty")
+            assert(type(source) == "string" and #source > 0, "MP3 Player script URL returned an empty response")
             if currentCancelGeneration() ~= queuedGeneration then return end
+            -- Recheck after the fetch so simultaneous queued callbacks cannot
+            -- both launch, and only mark the launch after a valid response.
+            local latestLaunch = tonumber(sharedEnv[guardKey])
+            local launchNow = os.clock()
+            if latestLaunch and (launchNow-latestLaunch) < 20 then return end
+            sharedEnv[guardKey] = launchNow
             loadstring(source)()
         end
     ]], AUTOEXEC_CANCEL_GENERATION_KEY, AUTOEXEC_CANCEL_FILE, autoExecCancelGeneration, SETTINGS_FILE, SETTINGS_FILE, AUTO_EXECUTE_SCRIPT_URL)
