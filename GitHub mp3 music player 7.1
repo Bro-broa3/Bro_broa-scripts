@@ -260,7 +260,6 @@ local SETTINGS_FILE = MUSIC_FOLDER .. "/mp3_settings.json"
 local KEY_FILE = MUSIC_FOLDER .. "/mp3_key.txt"
 local IMAGE_CACHE_FILE = MUSIC_FOLDER .. "/image_cache.json"
 local TOTAL_RUNTIME_FILE = MUSIC_FOLDER .. "/total_runtime.json"
-local TIME_REWARDS_FILE = MUSIC_FOLDER .. "/time_rewards.json"
 local PLAYLIST_DATA_FILE = MUSIC_FOLDER .. "/user_playlist.json"
 local PLAYLIST_ORDER_FILE = MUSIC_FOLDER .. "/playlist_order.json"
 local STATS_FILE = MUSIC_FOLDER .. "/music_stats.json"
@@ -275,18 +274,9 @@ pcall(function()
         local stored=tonumber(readfile(AUTOEXEC_CANCEL_FILE))
         if stored and stored>autoExecCancelGeneration then autoExecCancelGeneration=stored end
     end
-    -- Advance the generation on every fresh script load. This invalidates any
-    -- stale teleport callback left behind by an earlier script version (for
-    -- example, a callback still pointing at the old 7.0 URL).
-    autoExecCancelGeneration=autoExecCancelGeneration+1
     sharedExecutionEnv[AUTOEXEC_CANCEL_GENERATION_KEY]=autoExecCancelGeneration
-    pcall(function()
-        if type(writefile)=="function" then
-            writefile(AUTOEXEC_CANCEL_FILE,tostring(autoExecCancelGeneration))
-        end
-    end)
 end)
-local AUTO_EXECUTE_SCRIPT_URL = "https://raw.githubusercontent.com/Bro-broa3/Bro_bro-scripts/refs/heads/main/GitHub%20mp3%20music%20player%207.1"
+local AUTO_EXECUTE_SCRIPT_URL = "https://github.com/Bro-broa3/Bro_broa-scripts/raw/refs/heads/main/GitHub%20mp3%20music%20player%207.1"
 
 -- Read the previous run snapshot before cleaning up its Sound instance.
 local previousPlaybackState = nil
@@ -759,7 +749,7 @@ S = {
     activeTimeSlider=nil, draggingPlaylist=false, draggingPlaylistIndex=nil, draggingPlaylistTarget=nil, draggingPlaylistSongUrl=nil, finishPlaylistDrag=nil,
     currentTheme="Default", currentSongName="", saveThemeEnabled=false, rememberKeyEnabled=false, autoHideOffscreenEnabled=false,
     miniPlayMode=false, extraMiniPlayMode=false, youtubeModeEnabled=false, isGameMuted=false, timeSliderBlue=true,
-    secretKey="", isKeyCorrect=false, timeRewards={claimed={[1]=false,[2]=false,[3]=false,[4]=false},permanentKeyUnlocked=false}, playlistSongs={}, currentSearchTab="Search", currentPlaylistIndex=0,
+    secretKey="", isKeyCorrect=false, playlistSongs={}, currentSearchTab="Search", currentPlaylistIndex=0,
     musicCache={}, imageCache={}, isSearchOpen=false, isInfoOpen=false, isSettingsOpen=false, isHistoryOpen=false,
     userPlaylist={}, customPlaylists={}, selectedPlaylistName="Default", allowPlaylistTabDragging=true,
     playlistLoopEnabled=false, playlistCheckConnection=nil, loopState=1, mainLoopOn=true,
@@ -930,19 +920,19 @@ S.themes = {
 S.themes["Astro"] = {}
 for key, value in pairs(S.themes["Neon Light"]) do S.themes["Astro"][key] = value end
 local astro = S.themes["Astro"]
-astro.mainBg=Color3.fromRGB(7,9,27); astro.titleBg=Color3.fromRGB(27,18,66)
-astro.outlineColor=Color3.fromRGB(83,205,255); astro.inputBg=Color3.fromRGB(18,22,52)
-astro.playColor=Color3.fromRGB(48,231,210); astro.pauseColor=Color3.fromRGB(183,119,255)
-astro.stopColor=Color3.fromRGB(255,91,143); astro.historyColor=Color3.fromRGB(128,111,244)
-astro.muteColor=Color3.fromRGB(220,83,128); astro.muteOnColor=Color3.fromRGB(58,210,183)
-astro.searchColor=Color3.fromRGB(60,211,255); astro.infoColor=Color3.fromRGB(190,126,255)
-astro.settingColor=Color3.fromRGB(137,105,238); astro.timeSlider=Color3.fromRGB(57,213,255)
-astro.speedBtnColor=Color3.fromRGB(69,65,135); astro.textColor=Color3.fromRGB(246,248,255)
-astro.labelColor=Color3.fromRGB(188,202,232); astro.miniBtnColor=Color3.fromRGB(27,34,68)
-astro.tabActive=Color3.fromRGB(112,91,232); astro.tabInactive=Color3.fromRGB(24,27,62)
-astro.scrollBarColor=Color3.fromRGB(52,220,255); astro.loopRed=Color3.fromRGB(255,91,143)
-astro.loopGreen=Color3.fromRGB(58,210,183); astro.loopOrange=Color3.fromRGB(239,174,94)
-astro.loopOff=Color3.fromRGB(92,101,143); astro.loopOn=Color3.fromRGB(58,210,183)
+astro.mainBg=Color3.fromRGB(8,8,27); astro.titleBg=Color3.fromRGB(31,20,75)
+astro.outlineColor=Color3.fromRGB(120,145,255); astro.inputBg=Color3.fromRGB(23,22,58)
+astro.playColor=Color3.fromRGB(65,238,225); astro.pauseColor=Color3.fromRGB(202,133,255)
+astro.stopColor=Color3.fromRGB(232,105,140); astro.historyColor=Color3.fromRGB(133,119,230)
+astro.muteColor=Color3.fromRGB(211,93,126); astro.muteOnColor=Color3.fromRGB(83,202,181)
+astro.searchColor=Color3.fromRGB(65,202,255); astro.infoColor=Color3.fromRGB(177,123,255)
+astro.settingColor=Color3.fromRGB(133,105,224); astro.timeSlider=Color3.fromRGB(68,202,255)
+astro.speedBtnColor=Color3.fromRGB(86,83,151); astro.textColor=Color3.fromRGB(240,242,255)
+astro.labelColor=Color3.fromRGB(190,197,225); astro.miniBtnColor=Color3.fromRGB(38,41,72)
+astro.tabActive=Color3.fromRGB(108,91,226); astro.tabInactive=Color3.fromRGB(29,27,66)
+astro.scrollBarColor=Color3.fromRGB(0,220,255); astro.loopRed=Color3.fromRGB(232,105,140)
+astro.loopGreen=Color3.fromRGB(83,202,181); astro.loopOrange=Color3.fromRGB(212,157,103)
+astro.loopOff=Color3.fromRGB(100,105,135); astro.loopOn=Color3.fromRGB(83,202,181)
 
 -- ========== SETTINGS ==========
 local function loadSettings()
@@ -975,18 +965,6 @@ local function loadSettings()
             S.isKeyCorrect=true
             if loadPlaylist then pcall(loadPlaylist) end
         end 
-    end
-    local trOk, trData = pcall(function()
-        if type(readfile)=="function" and type(isfile)=="function" and isfile(TIME_REWARDS_FILE) then
-            return HttpService:JSONDecode(readfile(TIME_REWARDS_FILE))
-        end
-    end)
-    if trOk and type(trData)=="table" then
-        if type(trData.claimed)=="table" then
-            for tier=1,4 do S.timeRewards.claimed[tier]=(trData.claimed[tier]==true or trData.claimed[tostring(tier)]==true) end
-        end
-        S.timeRewards.permanentKeyUnlocked=(trData.permanentKeyUnlocked==true)
-        if S.timeRewards.permanentKeyUnlocked then S.isKeyCorrect=true end
     end
     local up, upv = pcall(function() if readfile and isfile and isfile(PLAYLIST_DATA_FILE) then return HttpService:JSONDecode(readfile(PLAYLIST_DATA_FILE)) end end)
     if up and type(upv)=="table" then
@@ -1038,17 +1016,6 @@ local function saveSettings()
 end
 
 local function saveKeyState() pcall(function() if writefile then writefile(KEY_FILE, HttpService:JSONEncode({rememberKeyEnabled=S.rememberKeyEnabled,isKeyCorrect=S.isKeyCorrect})) end end) end
-local function saveTimeRewards()
-    pcall(function()
-        if type(writefile)=="function" then
-            writefile(TIME_REWARDS_FILE,HttpService:JSONEncode({
-                claimed=S.timeRewards.claimed,
-                permanentKeyUnlocked=S.timeRewards.permanentKeyUnlocked==true,
-                updatedAt=os.time()
-            }))
-        end
-    end)
-end
 local function deleteKeyFile() pcall(function() if isfile and isfile(KEY_FILE) then delfile(KEY_FILE) end end) end
 local function saveUserPlaylist()
     pcall(function()
@@ -1142,10 +1109,6 @@ if not S._astroAuraLoopStarted then
                     if S.AstroAuraTitleStroke then
                         TweenService:Create(S.AstroAuraTitleStroke,TweenInfo.new(8,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut),{Thickness=2.2,Transparency=0.18}):Play()
                     end
-                    for _,panel in ipairs({S.MiniFrame,S.ExtraMiniFrame,S.SettingsPanel,S.InfoPanel,S.SearchPanel,S.HistoryPanel,S.playingPanel,S.PluginPanel,S.InfoExtraFrame,S.YouTubeFrame,S.ServerHopperView,S.ServerHopperList}) do
-                        local surfaceGradient=panel and panel:FindFirstChild("AstroSurfaceGradient")
-                        if surfaceGradient then TweenService:Create(surfaceGradient,TweenInfo.new(12,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut),{Rotation=surfaceGradient.Rotation+35}):Play() end
-                    end
                 end)
             end
             task.wait(12)
@@ -1238,15 +1201,15 @@ local function applyTheme(tn)
             end
         end
         if not S.AstroMainGradient then S.AstroMainGradient=Instance.new("UIGradient"); S.AstroMainGradient.Name="AstroAuraGradient"; S.AstroMainGradient.Parent=S.MainFrame end
-        S.AstroMainGradient.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.fromRGB(8,12,36)),ColorSequenceKeypoint.new(0.22,Color3.fromRGB(43,24,96)),ColorSequenceKeypoint.new(0.48,Color3.fromRGB(16,72,112)),ColorSequenceKeypoint.new(0.72,Color3.fromRGB(53,29,104)),ColorSequenceKeypoint.new(1,Color3.fromRGB(7,27,51))})
-        S.AstroMainGradient.Rotation=32
-        S.AstroMainGradient.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0.10),NumberSequenceKeypoint.new(0.5,0.035),NumberSequenceKeypoint.new(1,0.12)})
+        S.AstroMainGradient.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.fromRGB(10,12,31)),ColorSequenceKeypoint.new(0.24,Color3.fromRGB(31,26,72)),ColorSequenceKeypoint.new(0.5,Color3.fromRGB(20,42,78)),ColorSequenceKeypoint.new(0.76,Color3.fromRGB(34,30,73)),ColorSequenceKeypoint.new(1,Color3.fromRGB(10,25,43))})
+        S.AstroMainGradient.Rotation=35
+        S.AstroMainGradient.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0.16),NumberSequenceKeypoint.new(0.5,0.08),NumberSequenceKeypoint.new(1,0.18)})
         if not S.AstroAuraStroke then S.AstroAuraStroke=Instance.new("UIStroke"); S.AstroAuraStroke.Name="AstroOuterAura"; S.AstroAuraStroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border; S.AstroAuraStroke.Parent=S.MainFrame end
-        S.AstroAuraStroke.Color=Color3.fromRGB(63,211,255); S.AstroAuraStroke.Thickness=3.4; S.AstroAuraStroke.Transparency=0.08
+        S.AstroAuraStroke.Color=Color3.fromRGB(75,190,255); S.AstroAuraStroke.Thickness=3.1; S.AstroAuraStroke.Transparency=0.12
         if not S.AstroAuraTitleStroke then S.AstroAuraTitleStroke=Instance.new("UIStroke"); S.AstroAuraTitleStroke.Name="AstroTitleAuraStroke"; S.AstroAuraTitleStroke.Parent=S.TitleBar end
         S.AstroAuraTitleStroke.Color=Color3.fromRGB(176,120,255); S.AstroAuraTitleStroke.Thickness=2.2; S.AstroAuraTitleStroke.Transparency=0.16
         if not S.AstroTitleGradient then S.AstroTitleGradient=Instance.new("UIGradient"); S.AstroTitleGradient.Name="AstroTitleAura"; S.AstroTitleGradient.Parent=S.TitleBar end
-        S.AstroTitleGradient.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.fromRGB(91,54,176)),ColorSequenceKeypoint.new(0.32,Color3.fromRGB(44,139,208)),ColorSequenceKeypoint.new(0.68,Color3.fromRGB(30,184,190)),ColorSequenceKeypoint.new(1,Color3.fromRGB(91,54,176))})
+        S.AstroTitleGradient.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.fromRGB(111,103,190)),ColorSequenceKeypoint.new(0.34,Color3.fromRGB(103,142,208)),ColorSequenceKeypoint.new(0.68,Color3.fromRGB(83,171,185)),ColorSequenceKeypoint.new(1,Color3.fromRGB(111,103,190))})
         S.AstroTitleGradient.Rotation=0
         S.TitleBar.BackgroundTransparency=0.04
         S.UIStroke.Thickness=2.8
@@ -1414,7 +1377,6 @@ local function applyTheme(tn)
         S.SearchTabBtn.BackgroundColor3=S.currentSearchTab=="Search" and t.tabActive or t.tabInactive
         S.PlaylistTabBtn.BackgroundColor3=S.currentSearchTab=="Playlist" and t.tabActive or t.tabInactive
         if S.PlaylistSettingsTabBtn then S.PlaylistSettingsTabBtn.BackgroundColor3=S.currentSearchTab=="PlaylistSettings" and t.tabActive or t.tabInactive end
-        if S.TimeRewardTabBtn then S.TimeRewardTabBtn.BackgroundColor3=S.currentSearchTab=="TimeReward" and t.tabActive or t.tabInactive end
         if S.SearchTabsScroll then S.SearchTabsScroll.ScrollBarImageColor3=t.scrollBarColor end
         if S.InfoTabsScroll then S.InfoTabsScroll.ScrollBarImageColor3=t.scrollBarColor end
         if S.UpdVersionTabs then S.UpdVersionTabs.ScrollBarImageColor3=t.scrollBarColor end
@@ -1433,7 +1395,7 @@ local function applyTheme(tn)
     -- Astro treatment extends to every player surface, not only the main window.
     if tn=="Astro" then
         local astroPanels={S.MiniFrame,S.ExtraMiniFrame,S.SettingsPanel,S.InfoPanel,S.SearchPanel,
-            S.HistoryPanel,S.playingPanel,S.PluginPanel,S.InfoExtraFrame,S.TimeRewardFrame,S.ConsoleScroll,
+            S.HistoryPanel,S.playingPanel,S.PluginPanel,S.InfoExtraFrame,S.ConsoleScroll,
             S.ExtraGameDetails,S.ProfileDetails,S.YouTubeFrame,S.ServerHopperView,S.ServerHopperList}
         for _,panel in ipairs(astroPanels) do
             if panel and panel.Parent and panel:IsA("GuiObject") then
@@ -1449,9 +1411,9 @@ local function applyTheme(tn)
                     stroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
                     stroke.Parent=panel
                 end
-                stroke.Color=Color3.fromRGB(79,211,255)
-                stroke.Thickness=2.4
-                stroke.Transparency=0.08
+                stroke.Color=Color3.fromRGB(94,194,255)
+                stroke.Thickness=2.2
+                stroke.Transparency=0.12
                 local surfaceGradient=panel:FindFirstChild("AstroSurfaceGradient")
                 if not surfaceGradient then
                     surfaceGradient=Instance.new("UIGradient")
@@ -1460,10 +1422,10 @@ local function applyTheme(tn)
                 end
                 surfaceGradient.Rotation=35
                 surfaceGradient.Color=ColorSequence.new({
-                    ColorSequenceKeypoint.new(0,Color3.fromRGB(53,24,119)),
-                    ColorSequenceKeypoint.new(0.34,Color3.fromRGB(25,55,139)),
-                    ColorSequenceKeypoint.new(0.68,Color3.fromRGB(9,112,137)),
-                    ColorSequenceKeypoint.new(1,Color3.fromRGB(76,31,139))
+                    ColorSequenceKeypoint.new(0,Color3.fromRGB(48,25,105)),
+                    ColorSequenceKeypoint.new(0.34,Color3.fromRGB(24,52,119)),
+                    ColorSequenceKeypoint.new(0.68,Color3.fromRGB(13,93,112)),
+                    ColorSequenceKeypoint.new(1,Color3.fromRGB(50,25,105))
                 })
                 surfaceGradient.Transparency=NumberSequence.new({
                     NumberSequenceKeypoint.new(0,0.12),
@@ -1480,10 +1442,10 @@ local function applyTheme(tn)
                 if not gradient then gradient=Instance.new("UIGradient"); gradient.Name="AstroAccentGradient"; gradient.Parent=surface end
                 gradient.Rotation=18
                 gradient.Color=ColorSequence.new({
-                    ColorSequenceKeypoint.new(0,Color3.fromRGB(112,43,196)),
-                    ColorSequenceKeypoint.new(0.42,Color3.fromRGB(39,105,218)),
-                    ColorSequenceKeypoint.new(0.72,Color3.fromRGB(12,177,190)),
-                    ColorSequenceKeypoint.new(1,Color3.fromRGB(145,48,192))
+                    ColorSequenceKeypoint.new(0,Color3.fromRGB(91,39,163)),
+                    ColorSequenceKeypoint.new(0.42,Color3.fromRGB(42,86,190)),
+                    ColorSequenceKeypoint.new(0.72,Color3.fromRGB(17,156,178)),
+                    ColorSequenceKeypoint.new(1,Color3.fromRGB(105,42,172))
                 })
                 gradient.Transparency=NumberSequence.new({
                     NumberSequenceKeypoint.new(0,0.00),
@@ -1513,7 +1475,7 @@ local function applyTheme(tn)
         end
     else
         for _,panel in ipairs({S.MiniFrame,S.ExtraMiniFrame,S.SettingsPanel,S.InfoPanel,S.SearchPanel,
-            S.HistoryPanel,S.playingPanel,S.PluginPanel,S.InfoExtraFrame,S.TimeRewardFrame,S.ConsoleScroll,
+            S.HistoryPanel,S.playingPanel,S.PluginPanel,S.InfoExtraFrame,S.ConsoleScroll,
             S.ExtraGameDetails,S.ProfileDetails,S.YouTubeFrame,S.ServerHopperView,S.ServerHopperList}) do
             if panel and panel.Parent then
                 local stroke=panel:FindFirstChild("AstroPanelAura")
@@ -2495,12 +2457,10 @@ updateExtraMiniToggle = function()
     S.ExtraMiniToggle.Text=S.extraMiniPlayMode and "ON" or "OFF"
 end
 
-function checkSecretKey(input, isTimeRewardUnlock)
-    if not isTimeRewardUnlock then
-        local s,fetchedKey=pcall(function() return game:HttpGet("https://raw.githubusercontent.com/Bro-broa3/PrimeMusic/refs/heads/main/Key") end)
-        if s and fetchedKey then fetchedKey=string.gsub(fetchedKey,"^%s+",""); fetchedKey=string.gsub(fetchedKey,"%s+$",""); S.secretKey=fetchedKey end
-    end
-    if isTimeRewardUnlock==true or input==S.secretKey then
+function checkSecretKey(input)
+    local s,fetchedKey=pcall(function() return game:HttpGet("https://raw.githubusercontent.com/Bro-broa3/PrimeMusic/refs/heads/main/Key") end)
+    if s and fetchedKey then fetchedKey=string.gsub(fetchedKey,"^%s+",""); fetchedKey=string.gsub(fetchedKey,"%s+$",""); S.secretKey=fetchedKey end
+    if input==S.secretKey then 
         S.isKeyCorrect=true
         if S.InfoExtraTab then S.InfoExtraTab.Visible=true; S.InfoExtraTab.Text="🔓 EXTRA DATA" end
         if S.ExtraDataLockLabel then S.ExtraDataLockLabel.Visible=false end
@@ -2509,12 +2469,11 @@ function checkSecretKey(input, isTimeRewardUnlock)
         if S.UserProfileCard then S.UserProfileCard.Visible=true end
         if S.ServerHopperCard then S.ServerHopperCard.Visible=true end
         if S.TotalRuntimeCard then S.TotalRuntimeCard.Visible=true end
-        if S.ExecutorInfoCard then S.ExecutorInfoCard.Visible=true end
         if S.ServerHopperRuntimeLabel then S.ServerHopperRuntimeLabel.Visible=true end
         if S.YouTubeModeToggle then S.YouTubeModeToggle.Text=S.youtubeModeEnabled and "ON" or "OFF" end
         S.SecretKeyTextBox.Text=""
         if updateExtraMiniToggle then updateExtraMiniToggle() end
-        if S.rememberKeyEnabled or isTimeRewardUnlock==true then saveKeyState() end
+        if S.rememberKeyEnabled then saveKeyState() end
         if loadPlaylist then loadPlaylist() end
         showNotification("GitHub MP3 Player","✅ Key correct!",3)
         updateSavePlaylistToggle()
@@ -3033,9 +2992,7 @@ local function queueAutoExecute()
 
         -- Multiple queued callbacks can coexist; only a callback from the
         -- current, not-cancelled generation may launch the player.
-        -- Keep the guard version-specific so a stale callback from an older
-        -- player release cannot suppress the current 7.1 launch.
-        local guardKey = "__BRO_MP3_PLAYER_AUTOEXEC_LAUNCH_GUARD_71"
+        local guardKey = "__BRO_MP3_PLAYER_AUTOEXEC_LAUNCH_GUARD"
         local now = os.clock()
         local previousLaunch = tonumber(sharedEnv[guardKey])
         if previousLaunch and (now - previousLaunch) < 20 then
@@ -3053,16 +3010,12 @@ local function queueAutoExecute()
         end)
 
         if enabled then
-            -- Fetch first: a failed/404 request must not lock out a valid retry.
+            -- Set the guard before fetching/executing; otherwise two queued
+            -- callbacks can both pass the check while the first is still loading.
+            sharedEnv[guardKey] = now
             local source = game:HttpGet(%q)
-            assert(type(source) == "string" and #source > 0, "MP3 Player script URL returned an empty response")
+            assert(type(source) == "string" and #source > 0, "MP3 Player script URL is empty")
             if currentCancelGeneration() ~= queuedGeneration then return end
-            -- Recheck after the fetch so simultaneous queued callbacks cannot
-            -- both launch, and only mark the launch after a valid response.
-            local latestLaunch = tonumber(sharedEnv[guardKey])
-            local launchNow = os.clock()
-            if latestLaunch and (launchNow-latestLaunch) < 20 then return end
-            sharedEnv[guardKey] = launchNow
             loadstring(source)()
         end
     ]], AUTOEXEC_CANCEL_GENERATION_KEY, AUTOEXEC_CANCEL_FILE, autoExecCancelGeneration, SETTINGS_FILE, SETTINGS_FILE, AUTO_EXECUTE_SCRIPT_URL)
@@ -5929,7 +5882,7 @@ FIXES
     tbf.ScrollBarThickness=5
     tbf.ScrollBarImageColor3=(S.themes[S.currentTheme] and S.themes[S.currentTheme].scrollBarColor) or Color3.fromRGB(130,130,140)
     tbf.ScrollingDirection=Enum.ScrollingDirection.X
-    tbf.CanvasSize=UDim2.new(0,600,0,0)
+    tbf.CanvasSize=UDim2.new(0,450,0,0)
     tbf.HorizontalScrollBarInset=Enum.ScrollBarInset.None
     tbf.VerticalScrollBarInset=Enum.ScrollBarInset.None
     tbf.Parent=S.SearchPanel
@@ -5941,7 +5894,6 @@ FIXES
     S.PlaylistTabBtn=Instance.new("TextButton"); S.PlaylistTabBtn.Size=UDim2.new(0,150,0,29); S.PlaylistTabBtn.Position=UDim2.new(0,150,0,1); S.PlaylistTabBtn.Active=true; S.PlaylistTabBtn.ZIndex=12; S.PlaylistTabBtn.BackgroundColor3=Color3.fromRGB(60,60,70); S.PlaylistTabBtn.BorderSizePixel=0; S.PlaylistTabBtn.Text="📋 Playlist"; S.PlaylistTabBtn.TextColor3=Color3.fromRGB(255,255,255); S.PlaylistTabBtn.Font=Enum.Font.GothamBold; S.PlaylistTabBtn.TextSize=12; S.PlaylistTabBtn.Parent=tbf; Instance.new("UICorner",S.PlaylistTabBtn).CornerRadius=UDim.new(0,6)
 
     S.PlaylistSettingsTabBtn=Instance.new("TextButton"); S.PlaylistSettingsTabBtn.Size=UDim2.new(0,150,0,29); S.PlaylistSettingsTabBtn.Position=UDim2.new(0,300,0,1); S.PlaylistSettingsTabBtn.Active=true; S.PlaylistSettingsTabBtn.ZIndex=12; S.PlaylistSettingsTabBtn.BackgroundColor3=Color3.fromRGB(60,60,70); S.PlaylistSettingsTabBtn.BorderSizePixel=0; S.PlaylistSettingsTabBtn.Text="⚙ Playlist Settings"; S.PlaylistSettingsTabBtn.TextColor3=Color3.fromRGB(255,255,255); S.PlaylistSettingsTabBtn.Font=Enum.Font.GothamBold; S.PlaylistSettingsTabBtn.TextSize=10; S.PlaylistSettingsTabBtn.Parent=tbf; Instance.new("UICorner",S.PlaylistSettingsTabBtn).CornerRadius=UDim.new(0,6)
-    S.TimeRewardTabBtn=Instance.new("TextButton"); S.TimeRewardTabBtn.Size=UDim2.new(0,150,0,29); S.TimeRewardTabBtn.Position=UDim2.new(0,450,0,1); S.TimeRewardTabBtn.Active=true; S.TimeRewardTabBtn.ZIndex=12; S.TimeRewardTabBtn.BackgroundColor3=Color3.fromRGB(60,60,70); S.TimeRewardTabBtn.BorderSizePixel=0; S.TimeRewardTabBtn.Text="⏱ Time Reward"; S.TimeRewardTabBtn.TextColor3=Color3.fromRGB(255,255,255); S.TimeRewardTabBtn.Font=Enum.Font.GothamBold; S.TimeRewardTabBtn.TextSize=11; S.TimeRewardTabBtn.Parent=tbf; Instance.new("UICorner",S.TimeRewardTabBtn).CornerRadius=UDim.new(0,6)
 
     local scf=Instance.new("Frame"); scf.Size=UDim2.new(1,0,1,-35); scf.Position=UDim2.new(0,0,0,35); scf.BackgroundTransparency=1; scf.Visible=true; scf.Parent=S.SearchPanel
     
@@ -6018,174 +5970,6 @@ FIXES
     psf.Parent=S.SearchPanel
     psf.ZIndex=11
     S.PlaylistSettingsFrame=psf
-
-    -- Time Reward page: four nested tiers, with locally persisted claims.
-    local trf=Instance.new("Frame")
-    trf.Name="TimeRewardFrame"
-    trf.Size=UDim2.new(1,0,1,-35)
-    trf.Position=UDim2.new(0,0,0,35)
-    trf.BackgroundColor3=Color3.fromRGB(31,34,45)
-    trf.BorderSizePixel=0
-    trf.Visible=false
-    trf.Parent=S.SearchPanel
-    trf.ZIndex=11
-    Instance.new("UICorner",trf).CornerRadius=UDim.new(0,6)
-    S.TimeRewardFrame=trf
-
-    local rewardTitle=Instance.new("TextLabel")
-    rewardTitle.Size=UDim2.new(1,-20,0,24)
-    rewardTitle.Position=UDim2.new(0,10,0,8)
-    rewardTitle.BackgroundTransparency=1
-    rewardTitle.Text="TOTAL RUNTIME REWARDS"
-    rewardTitle.TextColor3=Color3.fromRGB(240,244,255)
-    rewardTitle.Font=Enum.Font.GothamBold
-    rewardTitle.TextSize=13
-    rewardTitle.TextXAlignment=Enum.TextXAlignment.Left
-    rewardTitle.Parent=trf
-
-    local rewardTierBar=Instance.new("Frame")
-    rewardTierBar.Size=UDim2.new(1,-20,0,32)
-    rewardTierBar.Position=UDim2.new(0,10,0,39)
-    rewardTierBar.BackgroundTransparency=1
-    rewardTierBar.Parent=trf
-    S.TimeRewardTierButtons={}
-
-    local rewardDefinitions={
-        {name="Bronze Badge",time=600,description="Spend 10 minutes with the player to earn the Bronze Time Badge."},
-        {name="Silver Badge",time=1500,description="Reach 25 minutes of total runtime to earn the Silver Time Badge."},
-        {name="Gold Badge",time=2700,description="Reach 45 minutes of total runtime to earn the Gold Time Badge."},
-        {name="Permanent Key Unlock",time=3600,description="Reach 1 hour of total runtime to permanently unlock the key-gated features on this device."}
-    }
-    S.TimeRewardDefinitions=rewardDefinitions
-    local selectedRewardTier=1
-    local rewardTierButtons={}
-    for tier=1,4 do
-        local tierButton=Instance.new("TextButton")
-        tierButton.Name="TimeRewardTier"..tier
-        tierButton.Size=UDim2.new(0,math.floor((280-6)/4),0,29)
-        tierButton.Position=UDim2.new(0,(tier-1)*68,0,0)
-        tierButton.BackgroundColor3=Color3.fromRGB(55,59,77)
-        tierButton.BorderSizePixel=0
-        tierButton.Text="TIER "..tier
-        tierButton.TextColor3=Color3.fromRGB(240,244,255)
-        tierButton.Font=Enum.Font.GothamBold
-        tierButton.TextSize=10
-        tierButton.Parent=rewardTierBar
-        Instance.new("UICorner",tierButton).CornerRadius=UDim.new(0,6)
-        rewardTierButtons[tier]=tierButton
-        S.TimeRewardTierButtons[tier]=tierButton
-    end
-
-    local rewardCard=Instance.new("Frame")
-    rewardCard.Name="TimeRewardCard"
-    rewardCard.Size=UDim2.new(1,-20,1,-83)
-    rewardCard.Position=UDim2.new(0,10,0,78)
-    rewardCard.BackgroundColor3=Color3.fromRGB(22,25,37)
-    rewardCard.BorderSizePixel=0
-    rewardCard.Parent=trf
-    Instance.new("UICorner",rewardCard).CornerRadius=UDim.new(0,9)
-    local rewardNameLabel=Instance.new("TextLabel")
-    rewardNameLabel.Size=UDim2.new(1,-24,0,34)
-    rewardNameLabel.Position=UDim2.new(0,12,0,15)
-    rewardNameLabel.BackgroundTransparency=1
-    rewardNameLabel.TextColor3=Color3.fromRGB(245,246,255)
-    rewardNameLabel.Font=Enum.Font.GothamBold
-    rewardNameLabel.TextSize=15
-    rewardNameLabel.TextXAlignment=Enum.TextXAlignment.Left
-    rewardNameLabel.Parent=rewardCard
-    local rewardDescriptionLabel=Instance.new("TextLabel")
-    rewardDescriptionLabel.Size=UDim2.new(1,-24,0,54)
-    rewardDescriptionLabel.Position=UDim2.new(0,12,0,52)
-    rewardDescriptionLabel.BackgroundTransparency=1
-    rewardDescriptionLabel.TextColor3=Color3.fromRGB(183,193,216)
-    rewardDescriptionLabel.Font=Enum.Font.Gotham
-    rewardDescriptionLabel.TextSize=11
-    rewardDescriptionLabel.TextWrapped=true
-    rewardDescriptionLabel.TextXAlignment=Enum.TextXAlignment.Left
-    rewardDescriptionLabel.TextYAlignment=Enum.TextYAlignment.Top
-    rewardDescriptionLabel.Parent=rewardCard
-    local rewardProgressLabel=Instance.new("TextLabel")
-    rewardProgressLabel.Size=UDim2.new(1,-24,0,22)
-    rewardProgressLabel.Position=UDim2.new(0,12,0,115)
-    rewardProgressLabel.BackgroundTransparency=1
-    rewardProgressLabel.TextColor3=Color3.fromRGB(105,205,255)
-    rewardProgressLabel.Font=Enum.Font.GothamBold
-    rewardProgressLabel.TextSize=10
-    rewardProgressLabel.TextXAlignment=Enum.TextXAlignment.Left
-    rewardProgressLabel.Parent=rewardCard
-    local rewardClaimButton=Instance.new("TextButton")
-    rewardClaimButton.Name="TimeRewardClaimButton"
-    rewardClaimButton.Size=UDim2.new(1,-24,0,38)
-    rewardClaimButton.Position=UDim2.new(0,12,1,-50)
-    rewardClaimButton.BackgroundColor3=Color3.fromRGB(42,45,53)
-    rewardClaimButton.BorderSizePixel=0
-    rewardClaimButton.Text="🔒 LOCKED"
-    rewardClaimButton.TextColor3=Color3.fromRGB(230,233,242)
-    rewardClaimButton.Font=Enum.Font.GothamBold
-    rewardClaimButton.TextSize=12
-    rewardClaimButton.Parent=rewardCard
-    Instance.new("UICorner",rewardClaimButton).CornerRadius=UDim.new(0,7)
-    S.TimeRewardClaimButton=rewardClaimButton
-
-    local function updateTimeRewardPage()
-        local definition=rewardDefinitions[selectedRewardTier]
-        local totalSeconds=getTotalRuntimeSeconds()
-        local claimed=S.timeRewards.claimed[selectedRewardTier]==true
-        local unlocked=totalSeconds>=definition.time
-        rewardNameLabel.Text="TIER "..selectedRewardTier.."  •  "..definition.name
-        rewardDescriptionLabel.Text=definition.description
-        rewardProgressLabel.Text="Total Runtime: "..formatTime(totalSeconds).." / "..formatTime(definition.time)
-        if claimed then
-            rewardClaimButton.BackgroundColor3=Color3.fromRGB(214,174,57)
-            rewardClaimButton.Text="✓ CLAIMED"
-        elseif unlocked then
-            rewardClaimButton.BackgroundColor3=Color3.fromRGB(55,174,100)
-            rewardClaimButton.Text="CLAIM REWARD"
-        else
-            rewardClaimButton.BackgroundColor3=Color3.fromRGB(39,42,51)
-            rewardClaimButton.Text="🔒 LOCKED"
-        end
-        for tier,button in ipairs(rewardTierButtons) do
-            button.BackgroundColor3=(tier==selectedRewardTier) and Color3.fromRGB(91,112,184) or Color3.fromRGB(55,59,77)
-        end
-    end
-    S.UpdateTimeRewardPage=updateTimeRewardPage
-    for tier,button in ipairs(rewardTierButtons) do
-        button.Activated:Connect(function()
-            selectedRewardTier=tier
-            updateTimeRewardPage()
-        end)
-    end
-    rewardClaimButton.Activated:Connect(function()
-        local definition=rewardDefinitions[selectedRewardTier]
-        local totalSeconds=getTotalRuntimeSeconds()
-        if S.timeRewards.claimed[selectedRewardTier] then
-            showNotification("Time Reward","You already claimed this reward.",2)
-            return
-        end
-        if totalSeconds<definition.time then
-            showNotification("Time Reward","Keep using the player to unlock this tier.",2)
-            return
-        end
-        S.timeRewards.claimed[selectedRewardTier]=true
-        if selectedRewardTier==4 then
-            S.timeRewards.permanentKeyUnlocked=true
-            saveTimeRewards()
-            checkSecretKey(nil,true)
-            showNotification("Time Reward","🎉 Permanent key unlock earned!",4)
-        else
-            saveTimeRewards()
-            showNotification("Time Reward","🎉 "..definition.name.." claimed!",3)
-        end
-        updateTimeRewardPage()
-    end)
-    updateTimeRewardPage()
-    task.spawn(function()
-        while trf.Parent and isCurrentExecution() do
-            if S.UpdateTimeRewardPage then S.UpdateTimeRewardPage() end
-            task.wait(1)
-        end
-    end)
 
     local playlistSettingsLockLabel=Instance.new("TextLabel")
     playlistSettingsLockLabel.Size=UDim2.new(1,-24,0,24)
@@ -6588,14 +6372,14 @@ FIXES
     refreshPlaylistDropdown()
 
     S.SearchTabBtn.MouseButton1Click:Connect(function()
-        S.currentSearchTab="Search"; scf.Visible=true; pcf.Visible=false; psf.Visible=false; trf.Visible=false
+        S.currentSearchTab="Search"; scf.Visible=true; pcf.Visible=false; psf.Visible=false
         local t=S.themes[S.currentTheme] or S.themes["Default"]
-        S.SearchTabBtn.BackgroundColor3=t.tabActive; S.PlaylistTabBtn.BackgroundColor3=t.tabInactive; S.PlaylistSettingsTabBtn.BackgroundColor3=t.tabInactive; S.TimeRewardTabBtn.BackgroundColor3=t.tabInactive
+        S.SearchTabBtn.BackgroundColor3=t.tabActive; S.PlaylistTabBtn.BackgroundColor3=t.tabInactive; S.PlaylistSettingsTabBtn.BackgroundColor3=t.tabInactive
     end)
     S.PlaylistTabBtn.MouseButton1Click:Connect(function()
-        S.currentSearchTab="Playlist"; scf.Visible=false; pcf.Visible=true; psf.Visible=false; trf.Visible=false
+        S.currentSearchTab="Playlist"; scf.Visible=false; pcf.Visible=true; psf.Visible=false
         local t=S.themes[S.currentTheme] or S.themes["Default"]
-        S.PlaylistTabBtn.BackgroundColor3=t.tabActive; S.SearchTabBtn.BackgroundColor3=t.tabInactive; S.PlaylistSettingsTabBtn.BackgroundColor3=t.tabInactive; S.TimeRewardTabBtn.BackgroundColor3=t.tabInactive
+        S.PlaylistTabBtn.BackgroundColor3=t.tabActive; S.SearchTabBtn.BackgroundColor3=t.tabInactive; S.PlaylistSettingsTabBtn.BackgroundColor3=t.tabInactive
         updatePlaylistDisplay()
     end)
     S.PlaylistSettingsTabBtn.MouseButton1Click:Connect(function()
@@ -6605,24 +6389,16 @@ FIXES
             scf.Visible=false
             pcf.Visible=true
             psf.Visible=false
-            trf.Visible=false
             local t=S.themes[S.currentTheme] or S.themes["Default"]
             S.PlaylistTabBtn.BackgroundColor3=t.tabActive
             S.SearchTabBtn.BackgroundColor3=t.tabInactive
             S.PlaylistSettingsTabBtn.BackgroundColor3=t.tabInactive
-            S.TimeRewardTabBtn.BackgroundColor3=t.tabInactive
             return
         end
-        S.currentSearchTab="PlaylistSettings"; scf.Visible=false; pcf.Visible=false; psf.Visible=true; trf.Visible=false
+        S.currentSearchTab="PlaylistSettings"; scf.Visible=false; pcf.Visible=false; psf.Visible=true
         local t=S.themes[S.currentTheme] or S.themes["Default"]
-        S.PlaylistSettingsTabBtn.BackgroundColor3=t.tabActive; S.SearchTabBtn.BackgroundColor3=t.tabInactive; S.PlaylistTabBtn.BackgroundColor3=t.tabInactive; S.TimeRewardTabBtn.BackgroundColor3=t.tabInactive
+        S.PlaylistSettingsTabBtn.BackgroundColor3=t.tabActive; S.SearchTabBtn.BackgroundColor3=t.tabInactive; S.PlaylistTabBtn.BackgroundColor3=t.tabInactive
         refreshPlaylistDropdown()
-    end)
-    S.TimeRewardTabBtn.Activated:Connect(function()
-        S.currentSearchTab="TimeReward"; scf.Visible=false; pcf.Visible=false; psf.Visible=false; trf.Visible=true
-        local t=S.themes[S.currentTheme] or S.themes["Default"]
-        S.TimeRewardTabBtn.BackgroundColor3=t.tabActive; S.SearchTabBtn.BackgroundColor3=t.tabInactive; S.PlaylistTabBtn.BackgroundColor3=t.tabInactive; S.PlaylistSettingsTabBtn.BackgroundColor3=t.tabInactive
-        updateTimeRewardPage()
     end)
     
     -- Mini GUI
@@ -6731,7 +6507,6 @@ FIXES
     registerForTranslation(S.InfoDataTab, "📊 DATA")
     registerForTranslation(S.InfoUpdTab, "📝 UPD-LOG")
     registerForTranslation(S.SearchTabBtn, "🔍 Search")
-    registerForTranslation(S.TimeRewardTabBtn, "⏱ Time Reward")
     registerForTranslation(S.PlaylistTabBtn, "📋 Playlist")
     registerForTranslation(S.PlaylistSettingsTabBtn, "⚙ Playlist Settings")
     registerForTranslation(dragLabel, "Allow Playlist Tab Dragging")
@@ -6798,9 +6573,11 @@ FIXES
         pcall(function() if type(writefile)=="function" then writefile(AUTOEXEC_CANCEL_FILE,tostring(autoExecCancelGeneration)) end end)
         -- Also invalidate callbacks queued by older player versions.
         sharedExecutionEnv.__BRO_MP3_PLAYER_CANCEL_QUEUED_ONCE=true
-        -- X cancels only the already-queued launch for the next teleport.
-        -- Keep the saved Auto Execute toggle ON so a fresh manual script load
-        -- restores the normal preference and can queue future teleports again.
+        -- X is the combined close + Auto Execute OFF action. Persist OFF so
+        -- already-queued callbacks fail their settings check after teleport,
+        -- even if the executor resets its shared environment during the hop.
+        S.autoExecuteEnabled = false
+        pcall(saveSettings)
         pcall(function() if S.playlistCheckConnection then S.playlistCheckConnection:Disconnect(); S.playlistCheckConnection=nil end end)
         pcall(stopMusic)
         pcall(function() for _,container in ipairs({workspace,SoundService}) do for _,obj in ipairs(container:GetDescendants()) do if obj:IsA("Sound") and obj.Name=="MusicPlayerSound" then obj:Stop(); obj:Destroy() end end end end)
