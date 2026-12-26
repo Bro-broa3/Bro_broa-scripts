@@ -11,7 +11,7 @@ local textService = game:GetService("TextService")
 local ws_connect = WebSocket and WebSocket.connect or syn and syn.websocket and syn.websocket.connect
 
 -- ========== 配置 ==========
-local BOT_TOKEN = "MTU4NTM0MTI0NTAwODY1MDI2MA.GtW8cJ.pHzToMNdUaPC7X1SOqVv9NUUmenAZOVnBdzuE0"
+local BOT_TOKEN = ""
 local GUILD_ID = ""
 local CHANNEL_REFRESH_INTERVAL = 30
 local LONG_PRESS_TIME = 0.5
