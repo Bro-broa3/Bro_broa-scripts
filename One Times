@@ -1,13 +1,16 @@
 --[[
 Discord 风格 GUI for Roblox (使用 Bot Token)
-滚动：UserInputService 全局监听 + 去掉 gameProcessedEvent 过滤，鼠标在滚动区域任意位置按下即跟手拖动
-全屏预览：IgnoreGuiInset = true，overlay 1,0,1,0 覆盖全屏
+改动：
+1. 刷新消息保留滚动位置，新消息永远在底部
+2. 红点 0 时隐藏，位于圆形悬浮按钮右上角
+3. 每个成员行有背景卡片
 ]]
 
 local http = game:GetService("HttpService")
 local players = game:GetService("Players")
 local textService = game:GetService("TextService")
 local uis = game:GetService("UserInputService")
+local tweenService = game:GetService("TweenService")
 local ws_connect = WebSocket and WebSocket.connect or syn and syn.websocket and syn.websocket.connect
 
 -- ========== 配置 ==========
@@ -18,6 +21,8 @@ local LONG_PRESS_TIME = 0.5
 local IMAGE_MAX_WIDTH = 300
 local MAX_CACHE_FILES = 20
 local CHANNEL_SWITCH_COOLDOWN = 1.5
+local SEND_COOLDOWN = 0.5
+local MIN_ICON = "rbxassetid://90602349315916"
 -- ==========================
 
 -- ========== 图片下载 ==========
@@ -122,7 +127,6 @@ local function makeScrollable(scroll, wheelSpeed)
 	scroll.Active = true
 	scroll.ClipsDescendants = true
 
-	-- 滚轮
 	scroll.InputChanged:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseWheel then
 			local maxY = math.max(0, scroll.CanvasSize.Y.Offset - scroll.AbsoluteWindowSize.Y)
@@ -133,7 +137,6 @@ local function makeScrollable(scroll, wheelSpeed)
 
 	local dragging = false
 	local lastY = 0
-	local startCanvasY = 0
 
 	local function insideScroll(pos)
 		local ap = scroll.AbsolutePosition
@@ -147,7 +150,6 @@ local function makeScrollable(scroll, wheelSpeed)
 			if insideScroll(input.Position) then
 				dragging = true
 				lastY = input.Position.Y
-				startCanvasY = scroll.CanvasPosition.Y
 			end
 		end
 	end)
@@ -159,8 +161,7 @@ local function makeScrollable(scroll, wheelSpeed)
 			local deltaY = lastY - curY
 			lastY = curY
 			local maxY = math.max(0, scroll.CanvasSize.Y.Offset - scroll.AbsoluteWindowSize.Y)
-			local newY = math.clamp(scroll.CanvasPosition.Y + deltaY, 0, maxY)
-			scroll.CanvasPosition = Vector2.new(scroll.CanvasPosition.X, newY)
+			scroll.CanvasPosition = Vector2.new(scroll.CanvasPosition.X, math.clamp(scroll.CanvasPosition.Y + deltaY, 0, maxY))
 		end
 	end)
 
@@ -284,17 +285,51 @@ local function buildGUI()
 	header.Parent = main
 	addCorner(header, 8)
 
-	local serverLabel = Instance.new("TextLabel")
-	serverLabel.Size = UDim2.new(1, -170, 1, 0)
-	serverLabel.Position = UDim2.new(0, 10, 0, 0)
-	serverLabel.BackgroundTransparency = 1
-	serverLabel.Text = "加载中..."
-	serverLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-	serverLabel.TextScaled = true
-	serverLabel.Font = Enum.Font.GothamBold
-	serverLabel.TextXAlignment = Enum.TextXAlignment.Left
-	serverLabel.TextTruncate = Enum.TextTruncate.AtEnd
-	serverLabel.Parent = header
+	local serverBtn = Instance.new("TextButton")
+	serverBtn.Name = "ServerButton"
+	serverBtn.Size = UDim2.new(1, -180, 0, 32)
+	serverBtn.Position = UDim2.new(0, 10, 0, 4)
+	serverBtn.BackgroundColor3 = Color3.fromRGB(47, 49, 54)
+	serverBtn.Text = "加载中... ▼"
+	serverBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	serverBtn.TextScaled = true
+	serverBtn.Font = Enum.Font.GothamBold
+	serverBtn.TextXAlignment = Enum.TextXAlignment.Left
+	serverBtn.TextTruncate = Enum.TextTruncate.AtEnd
+	serverBtn.Parent = header
+	addCorner(serverBtn, 4)
+	local serverPad = Instance.new("UIPadding")
+	serverPad.PaddingLeft = UDim.new(0, 8)
+	serverPad.Parent = serverBtn
+
+	local serverDropdown = Instance.new("Frame")
+	serverDropdown.Name = "ServerDropdown"
+	serverDropdown.Size = UDim2.new(0, 300, 0, 180)
+	serverDropdown.Position = UDim2.new(0, 10, 0, 44)
+	serverDropdown.BackgroundColor3 = Color3.fromRGB(47, 49, 54)
+	serverDropdown.BorderSizePixel = 0
+	serverDropdown.Visible = false
+	serverDropdown.ZIndex = 40
+	serverDropdown.Parent = main
+	addCorner(serverDropdown, 6)
+
+	local serverScroll = Instance.new("ScrollingFrame")
+	serverScroll.Name = "ServerScroll"
+	serverScroll.Size = UDim2.new(1, 0, 1, 0)
+	serverScroll.BackgroundTransparency = 1
+	serverScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+	serverScroll.ZIndex = 41
+	serverScroll.Parent = serverDropdown
+	makeScrollable(serverScroll, 40)
+
+	local serverLayout = Instance.new("UIListLayout")
+	serverLayout.Name = "Layout"
+	serverLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	serverLayout.Padding = UDim.new(0, 4)
+	serverLayout.Parent = serverScroll
+	serverLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+		serverScroll.CanvasSize = UDim2.new(0, 0, 0, serverLayout.AbsoluteContentSize.Y + 8)
+	end)
 
 	local clearBtn = Instance.new("TextButton")
 	clearBtn.Size = UDim2.new(0, 52, 0, 32)
@@ -314,6 +349,7 @@ local function buildGUI()
 	end)
 
 	local minBtn = Instance.new("TextButton")
+	minBtn.Name = "MinimizeButton"
 	minBtn.Size = UDim2.new(0, 32, 0, 32)
 	minBtn.Position = UDim2.new(1, -100, 0, 4)
 	minBtn.BackgroundColor3 = Color3.fromRGB(64, 68, 75)
@@ -335,7 +371,6 @@ local function buildGUI()
 	closeBtn.Parent = header
 	addCorner(closeBtn, 4)
 
-	-- 拖动窗口
 	local dragging, dragStart, startPos = false, nil, nil
 	header.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
@@ -366,7 +401,6 @@ local function buildGUI()
 	body.BackgroundTransparency = 1
 	body.Parent = main
 
-	-- 频道栏
 	local chFrame = Instance.new("Frame")
 	chFrame.Name = "ChannelFrame"
 	chFrame.Size = UDim2.new(0, 220, 1, 0)
@@ -403,7 +437,6 @@ local function buildGUI()
 		chScroll.CanvasSize = UDim2.new(0, 0, 0, chLayout.AbsoluteContentSize.Y + 8)
 	end)
 
-	-- 消息区
 	local msgFrame = Instance.new("Frame")
 	msgFrame.Name = "MessageFrame"
 	msgFrame.Size = UDim2.new(1, -440, 1, -48)
@@ -429,7 +462,57 @@ local function buildGUI()
 		msgScroll.CanvasSize = UDim2.new(0, 0, 0, msgLayout.AbsoluteContentSize.Y + 8)
 	end)
 
-	-- 成员栏
+	local newBadge = Instance.new("TextButton")
+	newBadge.Name = "NewMessageBadge"
+	newBadge.Size = UDim2.new(0, 0, 0, 26)
+	newBadge.Position = UDim2.new(1, -10, 1, -10)
+	newBadge.AnchorPoint = Vector2.new(1, 1)
+	newBadge.BackgroundColor3 = Color3.fromRGB(237, 66, 69)
+	newBadge.Text = "0"
+	newBadge.TextColor3 = Color3.fromRGB(255, 255, 255)
+	newBadge.TextScaled = true
+	newBadge.Font = Enum.Font.GothamBold
+	newBadge.ZIndex = 20
+	newBadge.Visible = false
+	newBadge.Parent = msgFrame
+	addCorner(newBadge, 13)
+	local badgePad = Instance.new("UIPadding")
+	badgePad.PaddingLeft = UDim.new(0, 8)
+	badgePad.PaddingRight = UDim.new(0, 8)
+	badgePad.Parent = newBadge
+
+	-- 独立圆形悬浮按钮（最小化后显示）
+	local floatBtn = Instance.new("ImageButton")
+	floatBtn.Name = "FloatButton"
+	floatBtn.Size = UDim2.new(0, 60, 0, 60)
+	floatBtn.Position = UDim2.new(0, 20, 0.5, -30)
+	floatBtn.BackgroundTransparency = 1
+	floatBtn.Image = MIN_ICON
+	floatBtn.ImageColor3 = Color3.fromRGB(255, 255, 255)
+	floatBtn.ScaleType = Enum.ScaleType.Fit
+	floatBtn.ZIndex = 30
+	floatBtn.ClipsDescendants = false
+	floatBtn.Visible = false
+	floatBtn.Parent = sg
+	addCorner(floatBtn, 30)
+
+	-- 红点（0 时隐藏），位于圆形按钮右上角
+	local floatBadge = Instance.new("TextLabel")
+	floatBadge.Name = "FloatBadge"
+	floatBadge.Size = UDim2.new(0, 22, 0, 22)
+	floatBadge.Position = UDim2.new(1, -10, 0, -10)
+	floatBadge.AnchorPoint = Vector2.new(0, 0)
+	floatBadge.BackgroundColor3 = Color3.fromRGB(237, 66, 69)
+	floatBadge.BorderSizePixel = 0
+	floatBadge.Text = "0"
+	floatBadge.TextColor3 = Color3.fromRGB(255, 255, 255)
+	floatBadge.TextScaled = true
+	floatBadge.Font = Enum.Font.GothamBold
+	floatBadge.ZIndex = 31
+	floatBadge.Visible = false
+	floatBadge.Parent = floatBtn
+	addCorner(floatBadge, 11)
+
 	local memFrame = Instance.new("Frame")
 	memFrame.Name = "MemberFrame"
 	memFrame.Size = UDim2.new(0, 220, 1, 0)
@@ -467,7 +550,6 @@ local function buildGUI()
 		memScroll.CanvasSize = UDim2.new(0, 0, 0, memLayout.AbsoluteContentSize.Y + 8)
 	end)
 
-	-- 输入区
 	local inputFrame = Instance.new("Frame")
 	inputFrame.Name = "InputFrame"
 	inputFrame.Size = UDim2.new(1, -440, 0, 48)
@@ -507,30 +589,36 @@ local function buildGUI()
 	sendBtn.Parent = inputFrame
 	addCorner(sendBtn, 4)
 
-	local minimized = false
-	local savedSize = main.Size
+	local state = { minimized = false }
+
 	minBtn.MouseButton1Click:Connect(function()
-		minimized = not minimized
-		if minimized then
-			savedSize = main.Size
-			body.Visible = false
-			main.Size = UDim2.new(savedSize.X.Scale, savedSize.X.Offset, 0, 40)
-			minBtn.Text = "+"
-		else
-			main.Size = savedSize
-			body.Visible = true
-			minBtn.Text = "-"
-		end
+		state.minimized = true
+		main.Visible = false
+		floatBtn.Visible = true
 	end)
+
+	floatBtn.MouseButton1Click:Connect(function()
+		state.minimized = false
+		main.Visible = true
+		floatBtn.Visible = false
+	end)
+
 	closeBtn.MouseButton1Click:Connect(function() sg:Destroy() end)
 
 	return {
 		sg = sg, main = main, body = body,
-		serverLabel = serverLabel,
+		serverBtn = serverBtn,
+		serverDropdown = serverDropdown,
+		serverScroll = serverScroll,
+		serverLayout = serverLayout,
 		chScroll = chScroll, chLayout = chLayout,
 		msgScroll = msgScroll, msgLayout = msgLayout,
 		memScroll = memScroll, memLayout = memLayout,
 		inputBox = inputBox, sendBtn = sendBtn,
+		newBadge = newBadge,
+		floatBtn = floatBtn,
+		floatBadge = floatBadge,
+		state = state,
 	}
 end
 
@@ -556,7 +644,26 @@ local function scrollToBottom(scroll, layout)
 	end)
 end
 
--- ========== 图片预览 ==========
+local function restoreScroll(scroll, layout, oldY, wasBottom)
+	task.spawn(function()
+		local last = -1
+		for i = 1, 20 do
+			task.wait(0.05)
+			local cur = layout.AbsoluteContentSize.Y
+			if cur == last and cur > 0 then break end
+			last = cur
+		end
+		scroll.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y + 8)
+		local maxY = math.max(0, layout.AbsoluteContentSize.Y - scroll.AbsoluteWindowSize.Y)
+		if wasBottom then
+			scroll.CanvasPosition = Vector2.new(0, maxY)
+		else
+			scroll.CanvasPosition = Vector2.new(0, math.clamp(oldY, 0, maxY))
+		end
+	end)
+end
+
+-- ========== 图片预览（带动画） ==========
 local function openImagePreview(parentGui, asset)
 	if not asset or asset == "" then return end
 	local overlay = Instance.new("Frame")
@@ -564,7 +671,7 @@ local function openImagePreview(parentGui, asset)
 	overlay.Size = UDim2.new(1, 0, 1, 0)
 	overlay.Position = UDim2.new(0, 0, 0, 0)
 	overlay.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-	overlay.BackgroundTransparency = 0.25
+	overlay.BackgroundTransparency = 1
 	overlay.BorderSizePixel = 0
 	overlay.Active = true
 	overlay.ZIndex = 100
@@ -572,7 +679,7 @@ local function openImagePreview(parentGui, asset)
 
 	local big = Instance.new("ImageLabel")
 	big.Name = "BigImage"
-	big.Size = UDim2.new(1, 0, 1, 0)
+	big.Size = UDim2.new(0.3, 0, 0.3, 0)
 	big.Position = UDim2.new(0.5, 0, 0.5, 0)
 	big.AnchorPoint = Vector2.new(0.5, 0.5)
 	big.BackgroundColor3 = Color3.fromRGB(32, 34, 37)
@@ -593,8 +700,17 @@ local function openImagePreview(parentGui, asset)
 	xBtn.TextScaled = true
 	xBtn.Font = Enum.Font.GothamBold
 	xBtn.ZIndex = 102
+	xBtn.Visible = false
 	xBtn.Parent = overlay
 	addCorner(xBtn, 6)
+
+	local info1 = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	tweenService:Create(overlay, info1, { BackgroundTransparency = 0.25 }):Play()
+	local info2 = TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+	tweenService:Create(big, info2, { Size = UDim2.new(1, 0, 1, 0) }):Play()
+	task.delay(0.3, function()
+		if xBtn.Parent then xBtn.Visible = true end
+	end)
 
 	local function close()
 		if overlay.Parent then overlay:Destroy() end
@@ -614,6 +730,34 @@ local selectChannel
 local myUser = nil
 local updateChannelHighlight
 local lastSwitchTime = 0
+local newMsgCount = 0
+local msgOrderCounter = 0
+local lastSendTime = 0
+
+local function updateBadge(gui)
+	if not gui.newBadge then return end
+	if newMsgCount > 0 then
+		gui.newBadge.Text = tostring(newMsgCount)
+		local w = 26 + math.max(0, (#tostring(newMsgCount) - 1) * 8)
+		gui.newBadge.Size = UDim2.new(0, w, 0, 26)
+		gui.newBadge.Visible = true
+	else
+		gui.newBadge.Visible = false
+	end
+	if gui.floatBadge then
+		if newMsgCount > 0 then
+			gui.floatBadge.Text = tostring(newMsgCount)
+			gui.floatBadge.Visible = true
+		else
+			gui.floatBadge.Visible = false
+		end
+	end
+end
+
+local function clearBadge(gui)
+	newMsgCount = 0
+	updateBadge(gui)
+end
 
 local function clearMessages(gui)
 	for _, c in ipairs(gui.msgScroll:GetChildren()) do
@@ -621,6 +765,8 @@ local function clearMessages(gui)
 	end
 	gui.msgScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
 	gui.msgScroll.CanvasPosition = Vector2.new(0, 0)
+	msgOrderCounter = 0
+	clearBadge(gui)
 end
 
 local function isImageAttachment(att)
@@ -634,7 +780,8 @@ local function isImageAttachment(att)
 	return false
 end
 
-local function addMessage(gui, msg)
+local function addMessage(gui, msg, isNew)
+	msgOrderCounter = msgOrderCounter + 1
 	local authorName = (msg.author and msg.author.username) or "未知"
 	local content = msg.content or ""
 	local timeStr = formatLocalTime(msg.timestamp)
@@ -671,6 +818,7 @@ local function addMessage(gui, msg)
 
 	local row = Instance.new("Frame")
 	row.Name = "MessageRow"
+	row.LayoutOrder = msgOrderCounter
 	row.Size = UDim2.new(1, -12, 0, rowH)
 	row.BackgroundColor3 = Color3.fromRGB(64, 68, 75)
 	row.BorderSizePixel = 0
@@ -792,7 +940,6 @@ local function addMessage(gui, msg)
 		end)
 	end
 
-	-- 长按复制
 	local copyBtn, longPressConn, pressStart
 	local function showCopy()
 		if copyBtn or not row.Parent then return end
@@ -838,9 +985,14 @@ local function addMessage(gui, msg)
 	end)
 
 	updateCanvas(gui.msgScroll, gui.msgLayout)
+
+	if isNew then
+		newMsgCount = newMsgCount + 1
+		updateBadge(gui)
+	end
 end
 
--- ========== 5. 频道/成员渲染 ==========
+-- ========== 5. 频道/成员/服务器渲染 ==========
 local function rebuildChannels(gui, channels)
 	for _, item in pairs(channelButtons) do
 		if item.btn and item.btn.Parent then item.btn:Destroy() end
@@ -894,14 +1046,21 @@ end
 
 local function addMemberRow(gui, member)
 	local row = Instance.new("Frame")
-	row.Size = UDim2.new(1, -10, 0, 40)
-	row.BackgroundTransparency = 1
+	row.Name = "MemberRow"
+	row.Size = UDim2.new(1, -10, 0, 44)
+	row.BackgroundColor3 = Color3.fromRGB(64, 68, 75)
+	row.BackgroundTransparency = 0
+	row.BorderSizePixel = 0
 	row.Parent = gui.memScroll
-	addCorner(row, 4)
+	addCorner(row, 6)
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft = UDim.new(0, 6)
+	pad.PaddingRight = UDim.new(0, 6)
+	pad.Parent = row
 
 	local avatar = Instance.new("ImageLabel")
 	avatar.Size = UDim2.new(0, 32, 0, 32)
-	avatar.Position = UDim2.new(0, 0, 0, 4)
+	avatar.Position = UDim2.new(0, 0, 0, 6)
 	avatar.BackgroundColor3 = Color3.fromRGB(88, 101, 242)
 	avatar.BorderSizePixel = 0
 	avatar.Image = "rbxasset://textures/ui/GuiImagePlaceholder.png"
@@ -930,6 +1089,13 @@ local function addMemberRow(gui, member)
 	updateCanvas(gui.memScroll, gui.memLayout)
 end
 
+local function clearMemberRows(gui)
+	for _, c in ipairs(gui.memScroll:GetChildren()) do
+		if c:IsA("Frame") then c:Destroy() end
+	end
+	gui.memScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+end
+
 -- ========== 6. 主流程 ==========
 local token = askToken()
 if not token or token == "" then return end
@@ -937,14 +1103,80 @@ BOT_TOKEN = token
 
 local gui = buildGUI()
 
+gui.newBadge.MouseButton1Click:Connect(function()
+	scrollToBottom(gui.msgScroll, gui.msgLayout)
+	clearBadge(gui)
+end)
+
 local me = api("GET", "/users/@me")
 if me then myUser = me end
 
 local guilds = api("GET", "/users/@me/guilds")
 if not guilds or #guilds == 0 then
-	gui.serverLabel.Text = "未找到服务器"
+	gui.serverBtn.Text = "未找到服务器"
 	return
 end
+
+local currentGuild = nil
+local currentChannels = {}
+
+local function closeDropdown()
+	gui.serverDropdown.Visible = false
+end
+
+local function rebuildServerList(gui, guilds)
+	for _, c in ipairs(gui.serverScroll:GetChildren()) do
+		if c:IsA("TextButton") then c:Destroy() end
+	end
+	for _, g in ipairs(guilds) do
+		local btn = Instance.new("TextButton")
+		btn.Size = UDim2.new(1, -10, 0, 32)
+		btn.Position = UDim2.new(0, 5, 0, 0)
+		btn.BackgroundColor3 = Color3.fromRGB(54, 57, 63)
+		btn.Text = g.name or "服务器"
+		btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		btn.TextScaled = true
+		btn.Font = Enum.Font.Gotham
+		btn.TextXAlignment = Enum.TextXAlignment.Left
+		btn.Active = true
+		btn.ZIndex = 42
+		btn.Parent = gui.serverScroll
+		addCorner(btn, 4)
+		local pad = Instance.new("UIPadding")
+		pad.PaddingLeft = UDim.new(0, 8)
+		pad.Parent = btn
+		local gCopy = g
+		btn.MouseButton1Click:Connect(function()
+			closeDropdown()
+			currentGuild = gCopy
+			gui.serverBtn.Text = (gCopy.name or "服务器") .. " ▼"
+			clearMemberRows(gui)
+			local chs = api("GET", "/guilds/" .. gCopy.id .. "/channels")
+			if chs then
+				currentChannels = chs
+				rebuildChannels(gui, chs)
+			end
+			local members = api("GET", "/guilds/" .. gCopy.id .. "/members?limit=100")
+			for _, m in ipairs(members or {}) do
+				addMemberRow(gui, m)
+			end
+			for _, ch in ipairs(currentChannels) do
+				if ch.type == 0 then
+					lastSwitchTime = 0
+					selectChannel(ch)
+					break
+				end
+			end
+		end)
+	end
+	updateCanvas(gui.serverScroll, gui.serverLayout)
+end
+
+gui.serverBtn.MouseButton1Click:Connect(function()
+	gui.serverDropdown.Visible = not gui.serverDropdown.Visible
+end)
+
+rebuildServerList(gui, guilds)
 
 local guild = nil
 if GUILD_ID ~= "" then
@@ -953,9 +1185,8 @@ if GUILD_ID ~= "" then
 	end
 end
 guild = guild or guilds[1]
-gui.serverLabel.Text = guild.name or "服务器"
-
-local currentChannels = {}
+currentGuild = guild
+gui.serverBtn.Text = (guild.name or "服务器") .. " ▼"
 
 selectChannel = function(ch)
 	if not ch then return end
@@ -968,7 +1199,7 @@ selectChannel = function(ch)
 	local msgs = api("GET", "/channels/" .. ch.id .. "/messages?limit=50")
 	if msgs then
 		for _, m in ipairs(msgs) do
-			addMessage(gui, m)
+			addMessage(gui, m, false)
 		end
 	end
 	updateCanvas(gui.msgScroll, gui.msgLayout)
@@ -977,31 +1208,47 @@ selectChannel = function(ch)
 end
 
 local function refreshChannels()
-	local chs = api("GET", "/guilds/" .. guild.id .. "/channels")
+	if not currentGuild then return end
+	local chs = api("GET", "/guilds/" .. currentGuild.id .. "/channels")
 	if not chs then return end
 	currentChannels = chs
 	rebuildChannels(gui, chs)
 end
 
+-- 保留滚动位置刷新，旧→新顺序重排
 local function refreshCurrentMessages()
 	if not currentChannel then return end
-	clearMessages(gui)
+	local oldY = gui.msgScroll.CanvasPosition.Y
+	local maxY = math.max(0, gui.msgLayout.AbsoluteContentSize.Y - gui.msgScroll.AbsoluteWindowSize.Y)
+	local wasBottom = oldY >= maxY - 40
+
+	for _, c in ipairs(gui.msgScroll:GetChildren()) do
+		if c:IsA("Frame") then c:Destroy() end
+	end
+	msgOrderCounter = 0
 	local msgs = api("GET", "/channels/" .. currentChannel.id .. "/messages?limit=50")
 	if msgs then
+		-- Discord 返回通常为旧→新，但按 timestamp 排序确保
+		table.sort(msgs, function(a, b)
+			return (a.timestamp or "") < (b.timestamp or "")
+		end)
 		for _, m in ipairs(msgs) do
-			addMessage(gui, m)
+			addMessage(gui, m, false)
 		end
 	end
 	updateCanvas(gui.msgScroll, gui.msgLayout)
-	scrollToBottom(gui.msgScroll, gui.msgLayout)
+	restoreScroll(gui.msgScroll, gui.msgLayout, oldY, wasBottom)
 end
 
-local members = api("GET", "/guilds/" .. guild.id .. "/members?limit=100")
-for _, m in ipairs(members or {}) do
+local chs0 = api("GET", "/guilds/" .. guild.id .. "/channels")
+if chs0 then
+	currentChannels = chs0
+	rebuildChannels(gui, chs0)
+end
+local members0 = api("GET", "/guilds/" .. guild.id .. "/members?limit=100")
+for _, m in ipairs(members0 or {}) do
 	addMemberRow(gui, m)
 end
-
-refreshChannels()
 
 task.spawn(function()
 	while gui.sg.Parent do
@@ -1014,6 +1261,10 @@ end)
 local function sendMessage()
 	local text = gui.inputBox.Text
 	if text == "" or not currentChannel then return end
+	local now = tick()
+	if now - lastSendTime < SEND_COOLDOWN then return end
+	lastSendTime = now
+
 	api("POST", "/channels/" .. currentChannel.id .. "/messages", { content = text })
 	gui.inputBox.Text = ""
 	addMessage(gui, {
@@ -1025,9 +1276,19 @@ local function sendMessage()
 		},
 		content = text,
 		timestamp = os.date("!%Y-%m-%dT%H:%M:%S.000Z"),
-	})
+	}, false)
 	updateCanvas(gui.msgScroll, gui.msgLayout)
 	scrollToBottom(gui.msgScroll, gui.msgLayout)
+	clearBadge(gui)
+
+	gui.sendBtn.BackgroundColor3 = Color3.fromRGB(120, 120, 120)
+	gui.sendBtn.Text = "冷却"
+	task.delay(SEND_COOLDOWN, function()
+		if gui.sendBtn.Parent then
+			gui.sendBtn.BackgroundColor3 = Color3.fromRGB(88, 101, 242)
+			gui.sendBtn.Text = "发送"
+		end
+	end)
 end
 
 gui.sendBtn.MouseButton1Click:Connect(sendMessage)
@@ -1070,9 +1331,14 @@ if ws_connect then
 					if not d then return end
 					if d.author and myUser and tostring(d.author.id) == tostring(myUser.id) then return end
 					if currentChannel and tostring(d.channel_id) == tostring(currentChannel.id) then
-						addMessage(gui, d)
+						addMessage(gui, d, true)
 						updateCanvas(gui.msgScroll, gui.msgLayout)
-						scrollToBottom(gui.msgScroll, gui.msgLayout)
+						local maxY = math.max(0, gui.msgLayout.AbsoluteContentSize.Y - gui.msgScroll.AbsoluteWindowSize.Y)
+						local atBottom = gui.msgScroll.CanvasPosition.Y >= maxY - 60
+						if atBottom and not gui.state.minimized then
+							scrollToBottom(gui.msgScroll, gui.msgLayout)
+							clearBadge(gui)
+						end
 					end
 				elseif evType == "MESSAGE_DELETE" or evType == "MESSAGE_DELETE_BULK" then
 					local chId = d and d.channel_id
