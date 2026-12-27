@@ -1,5 +1,8 @@
 -- Roblox macOS-Style Dynamic Glass GUI ("Broa")
--- Refactored for Luau 200-local limit: 7 top-level locals + scoped builders
+-- 7 top-level locals + scoped builders (Luau 200-local safe)
+-- Includes: Keybinds toggle & rebind, Anti-AFK toggle, full JSON settings persistence,
+-- glass Notification system ("Text Copied!" without altering Account ID text),
+-- and a dedicated 3D tab under Settings with real spatial 3D SurfaceGui projection.
 
 local Services = {
     CoreGui          = game:GetService("CoreGui"),
@@ -9,6 +12,7 @@ local Services = {
     RunService       = game:GetService("RunService"),
     Players          = game:GetService("Players"),
     Stats            = game:GetService("Stats"),
+    VirtualUser      = game:GetService("VirtualUser"),
 }
 
 local Cfg = {
@@ -17,26 +21,37 @@ local Cfg = {
         Yellow = Color3.fromRGB(254, 188, 46),
         Green  = Color3.fromRGB(48, 215, 84),
     },
+    SHEEN_WINDOW = ColorSequence.new({
+        ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 255, 255)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(236, 240, 248)),
+        ColorSequenceKeypoint.new(1.0, Color3.fromRGB(214, 220, 232)),
+    }),
+    SHEEN_CARD = ColorSequence.new({
+        ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 255, 255)),
+        ColorSequenceKeypoint.new(1.0, Color3.fromRGB(224, 230, 240)),
+    }),
     SIZE_NORMAL          = UDim2.new(0.6, 0, 0.6, 0),
     SIZE_MAX             = UDim2.new(0.8, 0, 0.8, 0),
     POS_CENTER           = UDim2.new(0.5, 0, 0.5, 0),
-    MIN_WIN_W            = 440,
-    MIN_WIN_H            = 300,
+    MIN_WIN_W            = 460,
+    MIN_WIN_H            = 310,
     CONFIG_FOLDER        = "Broa_Gui",
     CONFIG_FILE          = "Broa_Gui/config.json",
     FALLBACK_FILE        = "Broa_Gui.json",
     EDGE_THICKNESS       = 18,
     EDGE_BASE_ZINDEX     = 20,
     FLOW_SPEED           = 0.18,
-    WINDOW_CORNER_RADIUS = 16,
+    WINDOW_CORNER_RADIUS = 20,
+    PANEL_CORNER_RADIUS  = 14,
+    CARD_CORNER_RADIUS   = 14,
+    INPUT_CORNER_RADIUS  = 10,
     BASE_SCALE           = 1.0,
     MIN_SCALE            = 0.65,
     MAX_SCALE            = 1.35,
     REF_VIEWPORT_HEIGHT  = 900,
     CURVE_GAP            = 7,
-    CURVE_LEN            = 48,
     CURVE_THICKNESS      = 4,
-    CURVE_REST_TRANS     = 0.45,
+    CURVE_REST_TRANS     = 0.42,
     SIDEBAR_SCALE        = 0.25,
     INSET                = 10,
     TOOLBAR_H            = 44,
@@ -47,11 +62,23 @@ local Cfg = {
     PILL_BASE_SIZE       = UDim2.new(0, 174, 0, 36),
     PILL_HOVER_SIZE      = UDim2.new(0, 192, 0, 40),
     CYCLE_SECONDS        = 45,
+    DEFAULT_WALKSPEED    = 16,
+    MAX_WALKSPEED        = 200,
+    DEFAULT_JUMPPOWER    = 50,
+    MAX_JUMPPOWER        = 250,
+    DEFAULT_GRAVITY      = 196.2,
+    MAX_GRAVITY          = 300,
+    LINK_BLUE_DARK       = Color3.fromRGB(82, 176, 255),
+    LINK_BLUE_LIGHT      = Color3.fromRGB(22, 118, 240),
+    CANVAS_3D            = Vector2.new(1280, 720),
+    PART_3D_SIZE         = Vector3.new(8.8, 4.95, 0.05),
+    PART_3D_DISTANCE     = 5.6,
 }
 
 local Themes = {
     Order = {
         "Default",
+        "Dark",
         "Midnight Ocean",
         "Sakura Glass",
         "Emerald Mint",
@@ -59,216 +86,270 @@ local Themes = {
     },
     Presets = {
         ["Default"] = {
-            WindowBg      = Color3.fromRGB(52, 60, 82),
-            WindowGradA   = Color3.fromRGB(74, 88, 122),
-            WindowGradB   = Color3.fromRGB(54, 64, 92),
-            WindowGradC   = Color3.fromRGB(46, 56, 84),
-            SidebarBg     = Color3.fromRGB(42, 50, 72),
-            ToolbarBg     = Color3.fromRGB(64, 74, 100),
-            CardBg        = Color3.fromRGB(68, 80, 110),
-            CardHover     = Color3.fromRGB(84, 98, 132),
-            CardGradA     = Color3.fromRGB(92, 108, 148),
-            CardGradB     = Color3.fromRGB(58, 68, 98),
-            InputBg       = Color3.fromRGB(46, 54, 76),
-            PillBg        = Color3.fromRGB(44, 54, 78),
-            PillHover     = Color3.fromRGB(58, 70, 102),
-            DialogBg      = Color3.fromRGB(62, 72, 102),
-            CancelBg      = Color3.fromRGB(92, 104, 136),
-            BorderLight   = Color3.fromRGB(235, 244, 255),
-            StrokeA       = Color3.fromRGB(165, 225, 255),
-            StrokeB       = Color3.fromRGB(210, 175, 255),
-            StrokeC       = Color3.fromRGB(130, 245, 220),
-            DragOutline   = Color3.fromRGB(150, 220, 255),
-            CurveColor    = Color3.fromRGB(220, 232, 248),
-            TextPrimary   = Color3.fromRGB(250, 252, 255),
-            TextSecondary = Color3.fromRGB(196, 210, 236),
-            AccentPrimary = Color3.fromRGB(56, 162, 255),
-            AccentCyan    = Color3.fromRGB(80, 228, 255),
-            AccentPurple  = Color3.fromRGB(196, 120, 255),
-            AccentGreen   = Color3.fromRGB(72, 235, 145),
-            AccentOrange  = Color3.fromRGB(255, 185, 64),
-            AccentRed     = Color3.fromRGB(255, 92, 92),
-            AccentPink    = Color3.fromRGB(255, 105, 175),
-            EdgePalette   = {
-                Color3.fromRGB(255, 105, 215),
-                Color3.fromRGB(130, 165, 255),
-                Color3.fromRGB(85, 230, 255),
-                Color3.fromRGB(125, 255, 195),
+            WindowBg       = Color3.fromRGB(34, 41, 58),
+            SidebarBg      = Color3.fromRGB(24, 29, 43),
+            ToolbarBg      = Color3.fromRGB(43, 52, 74),
+            CardBg         = Color3.fromRGB(48, 58, 84),
+            CardHover      = Color3.fromRGB(62, 74, 106),
+            CardStroke     = Color3.fromRGB(130, 156, 208),
+            InputBg        = Color3.fromRGB(29, 36, 53),
+            PillBg         = Color3.fromRGB(30, 37, 54),
+            PillHover      = Color3.fromRGB(45, 55, 80),
+            DialogBg       = Color3.fromRGB(38, 46, 66),
+            CancelBg       = Color3.fromRGB(64, 76, 106),
+            BorderLight    = Color3.fromRGB(210, 228, 255),
+            StrokeA        = Color3.fromRGB(120, 200, 255),
+            StrokeB        = Color3.fromRGB(184, 144, 255),
+            StrokeC        = Color3.fromRGB(100, 235, 215),
+            DragOutline    = Color3.fromRGB(115, 200, 255),
+            CurveColor     = Color3.fromRGB(210, 226, 250),
+            TextPrimary    = Color3.fromRGB(255, 255, 255),
+            TextSecondary  = Color3.fromRGB(196, 210, 235),
+            AccentPrimary  = Color3.fromRGB(56, 152, 255),
+            AccentCyan     = Color3.fromRGB(78, 218, 255),
+            AccentPurple   = Color3.fromRGB(182, 124, 255),
+            AccentGreen    = Color3.fromRGB(60, 222, 140),
+            AccentOrange   = Color3.fromRGB(255, 182, 62),
+            AccentRed      = Color3.fromRGB(248, 86, 90),
+            AccentPink     = Color3.fromRGB(250, 108, 176),
+            WindowTrans    = 0.08,
+            SidebarTrans   = 0.10,
+            ToolbarTrans   = 0.10,
+            CardTrans      = 0.08,
+            CardHoverTrans = 0.02,
+            StrokeTrans    = 0.56,
+            EdgePalette    = {
+                Color3.fromRGB(235, 100, 210),
+                Color3.fromRGB(100, 155, 255),
+                Color3.fromRGB(70, 218, 255),
+                Color3.fromRGB(95, 238, 185),
             },
-            OrbColors     = {
-                Color3.fromRGB(115, 195, 255),
-                Color3.fromRGB(185, 130, 255),
-                Color3.fromRGB(100, 240, 220),
-                Color3.fromRGB(255, 140, 210),
+            OrbColors      = {
+                Color3.fromRGB(85, 165, 255),
+                Color3.fromRGB(155, 110, 255),
+                Color3.fromRGB(75, 215, 200),
+            },
+        },
+        ["Dark"] = {
+            WindowBg       = Color3.fromRGB(23, 25, 32),
+            SidebarBg      = Color3.fromRGB(16, 18, 23),
+            ToolbarBg      = Color3.fromRGB(31, 34, 43),
+            CardBg         = Color3.fromRGB(36, 40, 51),
+            CardHover      = Color3.fromRGB(49, 54, 68),
+            CardStroke     = Color3.fromRGB(112, 120, 142),
+            InputBg        = Color3.fromRGB(21, 23, 30),
+            PillBg         = Color3.fromRGB(24, 26, 34),
+            PillHover      = Color3.fromRGB(38, 41, 52),
+            DialogBg       = Color3.fromRGB(29, 32, 40),
+            CancelBg       = Color3.fromRGB(56, 60, 74),
+            BorderLight    = Color3.fromRGB(218, 224, 236),
+            StrokeA        = Color3.fromRGB(190, 200, 222),
+            StrokeB        = Color3.fromRGB(132, 158, 255),
+            StrokeC        = Color3.fromRGB(155, 166, 190),
+            DragOutline    = Color3.fromRGB(168, 188, 255),
+            CurveColor     = Color3.fromRGB(204, 210, 224),
+            TextPrimary    = Color3.fromRGB(255, 255, 255),
+            TextSecondary  = Color3.fromRGB(186, 193, 208),
+            AccentPrimary  = Color3.fromRGB(102, 138, 255),
+            AccentCyan     = Color3.fromRGB(110, 214, 255),
+            AccentPurple   = Color3.fromRGB(180, 130, 255),
+            AccentGreen    = Color3.fromRGB(64, 220, 140),
+            AccentOrange   = Color3.fromRGB(255, 182, 68),
+            AccentRed      = Color3.fromRGB(248, 88, 94),
+            AccentPink     = Color3.fromRGB(248, 112, 176),
+            WindowTrans    = 0.05,
+            SidebarTrans   = 0.06,
+            ToolbarTrans   = 0.06,
+            CardTrans      = 0.05,
+            CardHoverTrans = 0.01,
+            StrokeTrans    = 0.56,
+            EdgePalette    = {
+                Color3.fromRGB(120, 145, 255),
+                Color3.fromRGB(185, 195, 220),
+                Color3.fromRGB(115, 215, 255),
+                Color3.fromRGB(165, 125, 255),
+            },
+            OrbColors      = {
+                Color3.fromRGB(120, 140, 215),
+                Color3.fromRGB(155, 165, 195),
+                Color3.fromRGB(105, 175, 225),
             },
         },
         ["Midnight Ocean"] = {
-            WindowBg      = Color3.fromRGB(28, 46, 72),
-            WindowGradA   = Color3.fromRGB(40, 74, 114),
-            WindowGradB   = Color3.fromRGB(28, 52, 84),
-            WindowGradC   = Color3.fromRGB(22, 40, 68),
-            SidebarBg     = Color3.fromRGB(22, 38, 62),
-            ToolbarBg     = Color3.fromRGB(36, 62, 96),
-            CardBg        = Color3.fromRGB(40, 70, 106),
-            CardHover     = Color3.fromRGB(52, 88, 132),
-            CardGradA     = Color3.fromRGB(56, 98, 145),
-            CardGradB     = Color3.fromRGB(32, 58, 92),
-            InputBg       = Color3.fromRGB(26, 46, 74),
-            PillBg        = Color3.fromRGB(26, 48, 76),
-            PillHover     = Color3.fromRGB(38, 66, 102),
-            DialogBg      = Color3.fromRGB(36, 62, 96),
-            CancelBg      = Color3.fromRGB(62, 92, 128),
-            BorderLight   = Color3.fromRGB(190, 238, 255),
-            StrokeA       = Color3.fromRGB(80, 225, 255),
-            StrokeB       = Color3.fromRGB(95, 165, 255),
-            StrokeC       = Color3.fromRGB(90, 250, 215),
-            DragOutline   = Color3.fromRGB(85, 225, 255),
-            CurveColor    = Color3.fromRGB(190, 236, 255),
-            TextPrimary   = Color3.fromRGB(242, 252, 255),
-            TextSecondary = Color3.fromRGB(172, 214, 238),
-            AccentPrimary = Color3.fromRGB(40, 195, 255),
-            AccentCyan    = Color3.fromRGB(85, 245, 235),
-            AccentPurple  = Color3.fromRGB(130, 165, 255),
-            AccentGreen   = Color3.fromRGB(70, 240, 175),
-            AccentOrange  = Color3.fromRGB(255, 195, 80),
-            AccentRed     = Color3.fromRGB(255, 98, 105),
-            AccentPink    = Color3.fromRGB(120, 215, 255),
-            EdgePalette   = {
-                Color3.fromRGB(45, 195, 255),
-                Color3.fromRGB(85, 135, 255),
-                Color3.fromRGB(60, 245, 225),
-                Color3.fromRGB(115, 255, 200),
+            WindowBg       = Color3.fromRGB(20, 40, 68),
+            SidebarBg      = Color3.fromRGB(14, 30, 52),
+            ToolbarBg      = Color3.fromRGB(26, 52, 88),
+            CardBg         = Color3.fromRGB(30, 60, 100),
+            CardHover      = Color3.fromRGB(41, 79, 128),
+            CardStroke     = Color3.fromRGB(90, 186, 240),
+            InputBg        = Color3.fromRGB(17, 36, 62),
+            PillBg         = Color3.fromRGB(19, 39, 66),
+            PillHover      = Color3.fromRGB(31, 62, 102),
+            DialogBg       = Color3.fromRGB(24, 49, 82),
+            CancelBg       = Color3.fromRGB(46, 82, 124),
+            BorderLight    = Color3.fromRGB(180, 236, 255),
+            StrokeA        = Color3.fromRGB(68, 218, 255),
+            StrokeB        = Color3.fromRGB(94, 158, 255),
+            StrokeC        = Color3.fromRGB(78, 242, 214),
+            DragOutline    = Color3.fromRGB(74, 218, 255),
+            CurveColor     = Color3.fromRGB(182, 232, 255),
+            TextPrimary    = Color3.fromRGB(250, 254, 255),
+            TextSecondary  = Color3.fromRGB(178, 220, 244),
+            AccentPrimary  = Color3.fromRGB(34, 172, 255),
+            AccentCyan     = Color3.fromRGB(74, 236, 234),
+            AccentPurple   = Color3.fromRGB(128, 164, 255),
+            AccentGreen    = Color3.fromRGB(58, 230, 172),
+            AccentOrange   = Color3.fromRGB(255, 190, 76),
+            AccentRed      = Color3.fromRGB(252, 94, 104),
+            AccentPink     = Color3.fromRGB(120, 210, 255),
+            WindowTrans    = 0.08,
+            SidebarTrans   = 0.10,
+            ToolbarTrans   = 0.10,
+            CardTrans      = 0.08,
+            CardHoverTrans = 0.02,
+            StrokeTrans    = 0.54,
+            EdgePalette    = {
+                Color3.fromRGB(40, 190, 255),
+                Color3.fromRGB(82, 132, 255),
+                Color3.fromRGB(55, 238, 220),
+                Color3.fromRGB(100, 245, 195),
             },
-            OrbColors     = {
-                Color3.fromRGB(75, 215, 255),
-                Color3.fromRGB(85, 150, 255),
-                Color3.fromRGB(70, 245, 215),
+            OrbColors      = {
+                Color3.fromRGB(65, 200, 255),
+                Color3.fromRGB(80, 145, 255),
+                Color3.fromRGB(65, 232, 205),
             },
         },
         ["Sakura Glass"] = {
-            WindowBg      = Color3.fromRGB(74, 52, 84),
-            WindowGradA   = Color3.fromRGB(112, 74, 122),
-            WindowGradB   = Color3.fromRGB(82, 56, 94),
-            WindowGradC   = Color3.fromRGB(64, 46, 78),
-            SidebarBg     = Color3.fromRGB(62, 42, 72),
-            ToolbarBg     = Color3.fromRGB(94, 66, 106),
-            CardBg        = Color3.fromRGB(102, 70, 114),
-            CardHover     = Color3.fromRGB(122, 86, 136),
-            CardGradA     = Color3.fromRGB(138, 92, 148),
-            CardGradB     = Color3.fromRGB(86, 58, 100),
-            InputBg       = Color3.fromRGB(66, 46, 78),
-            PillBg        = Color3.fromRGB(72, 48, 82),
-            PillHover     = Color3.fromRGB(92, 64, 106),
-            DialogBg      = Color3.fromRGB(92, 64, 104),
-            CancelBg      = Color3.fromRGB(122, 92, 134),
-            BorderLight   = Color3.fromRGB(255, 228, 246),
-            StrokeA       = Color3.fromRGB(255, 155, 220),
-            StrokeB       = Color3.fromRGB(215, 155, 255),
-            StrokeC       = Color3.fromRGB(255, 185, 165),
-            DragOutline   = Color3.fromRGB(255, 165, 225),
-            CurveColor    = Color3.fromRGB(255, 225, 244),
-            TextPrimary   = Color3.fromRGB(255, 248, 254),
-            TextSecondary = Color3.fromRGB(234, 204, 232),
-            AccentPrimary = Color3.fromRGB(255, 112, 188),
-            AccentCyan    = Color3.fromRGB(255, 175, 220),
-            AccentPurple  = Color3.fromRGB(212, 140, 255),
-            AccentGreen   = Color3.fromRGB(105, 238, 178),
-            AccentOrange  = Color3.fromRGB(255, 186, 105),
-            AccentRed     = Color3.fromRGB(255, 96, 116),
-            AccentPink    = Color3.fromRGB(255, 125, 205),
-            EdgePalette   = {
-                Color3.fromRGB(255, 115, 195),
-                Color3.fromRGB(210, 125, 255),
-                Color3.fromRGB(255, 165, 150),
-                Color3.fromRGB(255, 130, 225),
+            WindowBg       = Color3.fromRGB(52, 31, 64),
+            SidebarBg      = Color3.fromRGB(39, 23, 49),
+            ToolbarBg      = Color3.fromRGB(66, 40, 81),
+            CardBg         = Color3.fromRGB(74, 46, 91),
+            CardHover      = Color3.fromRGB(94, 60, 114),
+            CardStroke     = Color3.fromRGB(238, 146, 212),
+            InputBg        = Color3.fromRGB(44, 26, 55),
+            PillBg         = Color3.fromRGB(49, 29, 61),
+            PillHover      = Color3.fromRGB(70, 43, 86),
+            DialogBg       = Color3.fromRGB(62, 38, 77),
+            CancelBg       = Color3.fromRGB(96, 64, 114),
+            BorderLight    = Color3.fromRGB(255, 218, 244),
+            StrokeA        = Color3.fromRGB(255, 138, 212),
+            StrokeB        = Color3.fromRGB(210, 144, 255),
+            StrokeC        = Color3.fromRGB(255, 174, 158),
+            DragOutline    = Color3.fromRGB(255, 148, 218),
+            CurveColor     = Color3.fromRGB(252, 214, 240),
+            TextPrimary    = Color3.fromRGB(255, 250, 255),
+            TextSecondary  = Color3.fromRGB(236, 204, 232),
+            AccentPrimary  = Color3.fromRGB(236, 86, 166),
+            AccentCyan     = Color3.fromRGB(255, 152, 210),
+            AccentPurple   = Color3.fromRGB(204, 132, 255),
+            AccentGreen    = Color3.fromRGB(94, 232, 172),
+            AccentOrange   = Color3.fromRGB(255, 184, 96),
+            AccentRed      = Color3.fromRGB(252, 92, 116),
+            AccentPink     = Color3.fromRGB(255, 118, 198),
+            WindowTrans    = 0.08,
+            SidebarTrans   = 0.10,
+            ToolbarTrans   = 0.10,
+            CardTrans      = 0.08,
+            CardHoverTrans = 0.02,
+            StrokeTrans    = 0.54,
+            EdgePalette    = {
+                Color3.fromRGB(255, 105, 188),
+                Color3.fromRGB(200, 118, 255),
+                Color3.fromRGB(255, 152, 140),
+                Color3.fromRGB(245, 118, 218),
             },
-            OrbColors     = {
-                Color3.fromRGB(255, 145, 210),
-                Color3.fromRGB(215, 145, 255),
-                Color3.fromRGB(255, 190, 160),
+            OrbColors      = {
+                Color3.fromRGB(245, 125, 195),
+                Color3.fromRGB(195, 128, 250),
+                Color3.fromRGB(250, 165, 145),
             },
         },
         ["Emerald Mint"] = {
-            WindowBg      = Color3.fromRGB(34, 66, 68),
-            WindowGradA   = Color3.fromRGB(50, 98, 98),
-            WindowGradB   = Color3.fromRGB(36, 74, 76),
-            WindowGradC   = Color3.fromRGB(28, 58, 62),
-            SidebarBg     = Color3.fromRGB(26, 54, 56),
-            ToolbarBg     = Color3.fromRGB(44, 84, 84),
-            CardBg        = Color3.fromRGB(48, 92, 92),
-            CardHover     = Color3.fromRGB(62, 114, 112),
-            CardGradA     = Color3.fromRGB(68, 126, 122),
-            CardGradB     = Color3.fromRGB(38, 76, 78),
-            InputBg       = Color3.fromRGB(30, 60, 62),
-            PillBg        = Color3.fromRGB(32, 64, 66),
-            PillHover     = Color3.fromRGB(46, 86, 88),
-            DialogBg      = Color3.fromRGB(44, 84, 84),
-            CancelBg      = Color3.fromRGB(70, 112, 112),
-            BorderLight   = Color3.fromRGB(214, 255, 245),
-            StrokeA       = Color3.fromRGB(110, 255, 205),
-            StrokeB       = Color3.fromRGB(95, 225, 255),
-            StrokeC       = Color3.fromRGB(165, 255, 165),
-            DragOutline   = Color3.fromRGB(115, 250, 210),
-            CurveColor    = Color3.fromRGB(210, 250, 240),
-            TextPrimary   = Color3.fromRGB(244, 255, 252),
-            TextSecondary = Color3.fromRGB(186, 234, 224),
-            AccentPrimary = Color3.fromRGB(58, 222, 168),
-            AccentCyan    = Color3.fromRGB(105, 245, 225),
-            AccentPurple  = Color3.fromRGB(125, 205, 255),
-            AccentGreen   = Color3.fromRGB(92, 248, 158),
-            AccentOrange  = Color3.fromRGB(255, 198, 86),
-            AccentRed     = Color3.fromRGB(255, 102, 102),
-            AccentPink    = Color3.fromRGB(125, 240, 215),
-            EdgePalette   = {
-                Color3.fromRGB(70, 245, 180),
-                Color3.fromRGB(75, 220, 255),
-                Color3.fromRGB(145, 255, 155),
-                Color3.fromRGB(85, 245, 215),
+            WindowBg       = Color3.fromRGB(20, 50, 50),
+            SidebarBg      = Color3.fromRGB(15, 38, 38),
+            ToolbarBg      = Color3.fromRGB(27, 65, 65),
+            CardBg         = Color3.fromRGB(32, 74, 74),
+            CardHover      = Color3.fromRGB(44, 96, 95),
+            CardStroke     = Color3.fromRGB(92, 224, 186),
+            InputBg        = Color3.fromRGB(18, 44, 44),
+            PillBg         = Color3.fromRGB(20, 48, 48),
+            PillHover      = Color3.fromRGB(33, 72, 72),
+            DialogBg       = Color3.fromRGB(26, 60, 60),
+            CancelBg       = Color3.fromRGB(48, 92, 92),
+            BorderLight    = Color3.fromRGB(198, 254, 240),
+            StrokeA        = Color3.fromRGB(92, 244, 194),
+            StrokeB        = Color3.fromRGB(84, 218, 250),
+            StrokeC        = Color3.fromRGB(150, 250, 158),
+            DragOutline    = Color3.fromRGB(96, 242, 198),
+            CurveColor     = Color3.fromRGB(192, 246, 232),
+            TextPrimary    = Color3.fromRGB(248, 255, 253),
+            TextSecondary  = Color3.fromRGB(184, 234, 222),
+            AccentPrimary  = Color3.fromRGB(36, 192, 140),
+            AccentCyan     = Color3.fromRGB(88, 238, 218),
+            AccentPurple   = Color3.fromRGB(118, 198, 255),
+            AccentGreen    = Color3.fromRGB(78, 242, 152),
+            AccentOrange   = Color3.fromRGB(255, 194, 82),
+            AccentRed      = Color3.fromRGB(252, 96, 100),
+            AccentPink     = Color3.fromRGB(116, 234, 210),
+            WindowTrans    = 0.08,
+            SidebarTrans   = 0.10,
+            ToolbarTrans   = 0.10,
+            CardTrans      = 0.08,
+            CardHoverTrans = 0.02,
+            StrokeTrans    = 0.54,
+            EdgePalette    = {
+                Color3.fromRGB(58, 235, 172),
+                Color3.fromRGB(68, 212, 250),
+                Color3.fromRGB(132, 248, 145),
+                Color3.fromRGB(72, 238, 208),
             },
-            OrbColors     = {
-                Color3.fromRGB(95, 245, 195),
-                Color3.fromRGB(95, 220, 255),
-                Color3.fromRGB(165, 255, 175),
+            OrbColors      = {
+                Color3.fromRGB(80, 230, 180),
+                Color3.fromRGB(82, 208, 245),
+                Color3.fromRGB(140, 242, 160),
             },
         },
         ["Frosted Light"] = {
-            WindowBg      = Color3.fromRGB(224, 232, 246),
-            WindowGradA   = Color3.fromRGB(242, 246, 255),
-            WindowGradB   = Color3.fromRGB(226, 234, 248),
-            WindowGradC   = Color3.fromRGB(212, 222, 240),
-            SidebarBg     = Color3.fromRGB(210, 220, 238),
-            ToolbarBg     = Color3.fromRGB(235, 240, 252),
-            CardBg        = Color3.fromRGB(244, 248, 255),
-            CardHover     = Color3.fromRGB(255, 255, 255),
-            CardGradA     = Color3.fromRGB(255, 255, 255),
-            CardGradB     = Color3.fromRGB(232, 238, 252),
-            InputBg       = Color3.fromRGB(222, 230, 245),
-            PillBg        = Color3.fromRGB(236, 242, 252),
-            PillHover     = Color3.fromRGB(248, 251, 255),
-            DialogBg      = Color3.fromRGB(240, 245, 255),
-            CancelBg      = Color3.fromRGB(204, 214, 232),
-            BorderLight   = Color3.fromRGB(255, 255, 255),
-            StrokeA       = Color3.fromRGB(90, 175, 255),
-            StrokeB       = Color3.fromRGB(165, 130, 255),
-            StrokeC       = Color3.fromRGB(70, 210, 200),
-            DragOutline   = Color3.fromRGB(80, 165, 255),
-            CurveColor    = Color3.fromRGB(70, 92, 128),
-            TextPrimary   = Color3.fromRGB(28, 36, 54),
-            TextSecondary = Color3.fromRGB(90, 104, 132),
-            AccentPrimary = Color3.fromRGB(24, 128, 255),
-            AccentCyan    = Color3.fromRGB(18, 168, 220),
-            AccentPurple  = Color3.fromRGB(145, 84, 235),
-            AccentGreen   = Color3.fromRGB(32, 185, 102),
-            AccentOrange  = Color3.fromRGB(232, 142, 24),
-            AccentRed     = Color3.fromRGB(232, 64, 64),
-            AccentPink    = Color3.fromRGB(230, 68, 142),
-            EdgePalette   = {
+            WindowBg       = Color3.fromRGB(224, 232, 246),
+            SidebarBg      = Color3.fromRGB(210, 220, 238),
+            ToolbarBg      = Color3.fromRGB(235, 240, 252),
+            CardBg         = Color3.fromRGB(244, 248, 255),
+            CardHover      = Color3.fromRGB(255, 255, 255),
+            CardStroke     = Color3.fromRGB(165, 182, 212),
+            InputBg        = Color3.fromRGB(222, 230, 245),
+            PillBg         = Color3.fromRGB(236, 242, 252),
+            PillHover      = Color3.fromRGB(248, 251, 255),
+            DialogBg       = Color3.fromRGB(240, 245, 255),
+            CancelBg       = Color3.fromRGB(204, 214, 232),
+            BorderLight    = Color3.fromRGB(255, 255, 255),
+            StrokeA        = Color3.fromRGB(90, 175, 255),
+            StrokeB        = Color3.fromRGB(165, 130, 255),
+            StrokeC        = Color3.fromRGB(70, 210, 200),
+            DragOutline    = Color3.fromRGB(80, 165, 255),
+            CurveColor     = Color3.fromRGB(70, 92, 128),
+            TextPrimary    = Color3.fromRGB(28, 36, 54),
+            TextSecondary  = Color3.fromRGB(90, 104, 132),
+            AccentPrimary  = Color3.fromRGB(24, 128, 255),
+            AccentCyan     = Color3.fromRGB(18, 168, 220),
+            AccentPurple   = Color3.fromRGB(145, 84, 235),
+            AccentGreen    = Color3.fromRGB(32, 185, 102),
+            AccentOrange   = Color3.fromRGB(232, 142, 24),
+            AccentRed      = Color3.fromRGB(232, 64, 64),
+            AccentPink     = Color3.fromRGB(230, 68, 142),
+            WindowTrans    = 0.12,
+            SidebarTrans   = 0.22,
+            ToolbarTrans   = 0.22,
+            CardTrans      = 0.16,
+            CardHoverTrans = 0.04,
+            StrokeTrans    = 0.52,
+            EdgePalette    = {
                 Color3.fromRGB(90, 175, 255),
                 Color3.fromRGB(175, 125, 255),
                 Color3.fromRGB(75, 215, 235),
                 Color3.fromRGB(95, 225, 175),
             },
-            OrbColors     = {
+            OrbColors      = {
                 Color3.fromRGB(110, 180, 255),
                 Color3.fromRGB(185, 145, 255),
                 Color3.fromRGB(95, 225, 215),
@@ -279,6 +360,7 @@ local Themes = {
 
 local State = {
     connections       = {},
+    teamConns         = {},
     edgeItems         = {},
     cornerItems       = {},
     numJumpStates     = {},
@@ -289,6 +371,7 @@ local State = {
     allTabs           = {},
     dropOptionButtons = {},
     friendIds         = {},
+    thumbCache        = {},
     hasFileApi        = (type(writefile) == "function" and type(readfile) == "function" and type(isfile) == "function"),
     saveThemeEnabled  = false,
     currentThemeName  = "Default",
@@ -297,8 +380,16 @@ local State = {
     autoScaleEnabled  = true,
     manualScale       = Cfg.BASE_SCALE,
     currentBaseScale  = Cfg.BASE_SCALE,
+    keybindsEnabled   = false,
+    toggleKey         = Enum.KeyCode.RightShift,
+    bindingKey        = false,
+    antiAfkEnabled    = false,
+    mode3DEnabled     = false,
+    render3DConn      = nil,
+    current3DCF       = nil,
     cameraConn        = nil,
     resizing          = false,
+    sliderDragging    = false,
     targetWindowPos   = Cfg.POS_CENTER,
     minimized         = false,
     maximized         = false,
@@ -320,11 +411,24 @@ local State = {
     fpsFrames         = 0,
     fpsAccum          = 0,
     cycleStart        = os.clock(),
+    playerStats       = {
+        Gravity   = { Pct = 0, Enabled = false },
+        WalkSpeed = { Pct = 0, Enabled = false },
+        JumpPower = { Pct = 0, Enabled = false },
+    },
+    selectedPlayer    = nil,
 }
 
 local UI = {}
 local Fn = {
-    onSizeUpdated = function() end,
+    onSizeUpdated  = function() end,
+    openPlaylist   = function() end,
+    openFunctions  = function() end,
+    notify         = function() end,
+    set3DMode      = function() end,
+    minimizeWindow = function() end,
+    restoreWindow  = function() end,
+    toggleMinimize = function() end,
 }
 
 local function scope(block)
@@ -332,16 +436,25 @@ local function scope(block)
 end
 
 -- ============================================
--- 1) CLEANUP, SCREENGUI & CORE HELPERS
+-- 1) CLEANUP, SCREENGUI, NOTIFICATIONS & HELPERS
 -- ============================================
 scope(function()
     Cfg.THEME_LIST_H = (#Themes.Order * Cfg.THEME_ROW_H) + ((#Themes.Order - 1) * Cfg.THEME_LIST_GAP)
     Cfg.THEME_OPEN_H = Cfg.THEME_CLOSED_H + Cfg.THEME_LIST_H + 12
 
     for _, gui in ipairs(Services.CoreGui:GetChildren()) do
-        if gui:IsA("ScreenGui") and (gui:GetAttribute("BROA_GUI") or gui:GetAttribute("GMP_GUI")) then
+        if (gui:IsA("ScreenGui") or gui:IsA("SurfaceGui")) and (gui:GetAttribute("BROA_GUI") or gui:GetAttribute("GMP_GUI")) then
             gui:Destroy()
         end
+    end
+    local oldCam = workspace.CurrentCamera
+    if oldCam then
+        for _, ch in ipairs(oldCam:GetChildren()) do
+            if ch.Name == "Broa3DPlane" then ch:Destroy() end
+        end
+    end
+    for _, ch in ipairs(workspace:GetChildren()) do
+        if ch.Name == "Broa3DPlane" then ch:Destroy() end
     end
 
     function Fn.track(conn)
@@ -356,8 +469,81 @@ scope(function()
         return c
     end
 
+    function Fn.addStroke(parent, color, transparency, thickness)
+        local s = Instance.new("UIStroke")
+        s.Color = color
+        s.Transparency = transparency or 0.56
+        s.Thickness = thickness or 1.3
+        s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+        s.LineJoinMode = Enum.LineJoinMode.Round
+        s.Parent = parent
+        return s
+    end
+
+    function Fn.addPadding(parent, l, r, t, b)
+        local p = Instance.new("UIPadding")
+        p.PaddingLeft   = UDim.new(0, l or 0)
+        p.PaddingRight  = UDim.new(0, r or l or 0)
+        p.PaddingTop    = UDim.new(0, t or l or 0)
+        p.PaddingBottom = UDim.new(0, b or t or l or 0)
+        p.Parent = parent
+        return p
+    end
+
+    function Fn.addSheen(parent, seq)
+        local g = Instance.new("UIGradient")
+        g.Rotation = 135
+        g.Color = seq or Cfg.SHEEN_CARD
+        g.Parent = parent
+        return g
+    end
+
     function Fn.onThemeApply(callback)
         table.insert(State.themeHooks, callback)
+    end
+
+    function Fn.getLinkBlue()
+        return (State.currentThemeName == "Frosted Light") and Cfg.LINK_BLUE_LIGHT or Cfg.LINK_BLUE_DARK
+    end
+
+    function Fn.copyToClipboard(str)
+        local clipFn = setclipboard or toclipboard or (Clipboard and Clipboard.set)
+        if type(clipFn) == "function" then
+            return pcall(clipFn, tostring(str))
+        end
+        return false
+    end
+
+    function Fn.makeDraggable(handle, target)
+        local dragging, dragStart, startPos, dragInput = false, nil, nil, nil
+        handle.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+                dragging = true
+                dragStart = input.Position
+                startPos = target.Position
+                input.Changed:Connect(function()
+                    if input.UserInputState == Enum.UserInputState.End then
+                        dragging = false
+                    end
+                end)
+            end
+        end)
+        handle.InputChanged:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseMovement
+            or input.UserInputType == Enum.UserInputType.Touch then
+                dragInput = input
+            end
+        end)
+        Fn.track(Services.UserInputService.InputChanged:Connect(function(input)
+            if dragging and (input == dragInput or input.UserInputType == Enum.UserInputType.MouseMovement) then
+                local delta = input.Position - dragStart
+                target.Position = UDim2.new(
+                    startPos.X.Scale, startPos.X.Offset + delta.X,
+                    startPos.Y.Scale, startPos.Y.Offset + delta.Y
+                )
+            end
+        end))
     end
 
     local sg = Instance.new("ScreenGui")
@@ -368,19 +554,173 @@ scope(function()
     sg.IgnoreGuiInset = true
 
     sg.Destroying:Connect(function()
+        if State.render3DConn and State.render3DConn.Connected then
+            State.render3DConn:Disconnect()
+        end
+        if UI.SurfaceGui3D and UI.SurfaceGui3D.Parent then
+            UI.SurfaceGui3D:Destroy()
+        end
+        if UI.Part3D and UI.Part3D.Parent then
+            UI.Part3D:Destroy()
+        end
         for _, conn in ipairs(State.connections) do
-            if conn.Connected then
-                conn:Disconnect()
-            end
+            if conn.Connected then conn:Disconnect() end
+        end
+        for _, conn in ipairs(State.teamConns) do
+            if conn.Connected then conn:Disconnect() end
         end
         table.clear(State.connections)
+        table.clear(State.teamConns)
     end)
 
     UI.ScreenGui = sg
+
+    -- Notification Stack Container (Bottom-Right)
+    local nBox = Instance.new("Frame")
+    nBox.Name = "NotificationStack"
+    nBox.Parent = sg
+    nBox.AnchorPoint = Vector2.new(1, 1)
+    nBox.Position = UDim2.new(1, -24, 1, -24)
+    nBox.Size = UDim2.new(0, 260, 0, 320)
+    nBox.BackgroundTransparency = 1
+    nBox.BorderSizePixel = 0
+    nBox.ZIndex = 30
+    nBox.Active = false
+    UI.NotifContainer = nBox
+
+    local nLayout = Instance.new("UIListLayout")
+    nLayout.Parent = nBox
+    nLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    nLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+    nLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+    nLayout.Padding = UDim.new(0, 8)
+
+    local notifOrder = 0
+    Fn.notify = function(titleText, subText, accentKey, duration)
+        local t = State.activeTheme
+        local dur = duration or 2.2
+        local accentCol = t[accentKey or "AccentCyan"] or t.AccentPrimary
+        local hasSub = (type(subText) == "string" and #subText > 0)
+        local h = hasSub and 56 or 40
+
+        notifOrder = notifOrder + 1
+
+        local slot = Instance.new("Frame")
+        slot.Name = "NotifSlot"
+        slot.LayoutOrder = notifOrder
+        slot.Parent = nBox
+        slot.Size = UDim2.new(1, 0, 0, h)
+        slot.BackgroundTransparency = 1
+        slot.BorderSizePixel = 0
+        slot.ZIndex = 30
+
+        local card = Instance.new("CanvasGroup")
+        card.Parent = slot
+        card.AnchorPoint = Vector2.new(1, 0.5)
+        card.Position = UDim2.new(1, 90, 0.5, 0)
+        card.Size = UDim2.new(1, 0, 1, 0)
+        card.BackgroundColor3 = t.CardBg
+        card.BackgroundTransparency = 0.04
+        card.GroupTransparency = 1
+        card.BorderSizePixel = 0
+        card.ZIndex = 31
+        Fn.addCorner(card, 12)
+        Fn.addSheen(card, Cfg.SHEEN_CARD)
+
+        local border = Instance.new("Frame")
+        border.Parent = slot
+        border.AnchorPoint = Vector2.new(1, 0.5)
+        border.Position = card.Position
+        border.Size = UDim2.new(1, 0, 1, 0)
+        border.BackgroundTransparency = 1
+        border.BorderSizePixel = 0
+        border.ZIndex = 32
+        Fn.addCorner(border, 12)
+        local nStroke = Fn.addStroke(border, accentCol, 1, 1.4)
+
+        local dot = Instance.new("Frame")
+        dot.Parent = card
+        dot.AnchorPoint = Vector2.new(0, 0.5)
+        dot.Position = UDim2.new(0, 14, 0.5, 0)
+        dot.Size = UDim2.new(0, 9, 0, 9)
+        dot.BackgroundColor3 = accentCol
+        dot.BorderSizePixel = 0
+        dot.ZIndex = 32
+        Fn.addCorner(dot, "pill")
+
+        local title = Instance.new("TextLabel")
+        title.Parent = card
+        title.BackgroundTransparency = 1
+        title.Position = UDim2.new(0, 32, 0, hasSub and 8 or 0)
+        title.Size = UDim2.new(1, -44, 0, hasSub and 18 or h)
+        title.Font = Enum.Font.GothamBold
+        title.Text = tostring(titleText or "")
+        title.TextSize = 13
+        title.TextColor3 = t.TextPrimary
+        title.TextXAlignment = Enum.TextXAlignment.Left
+        title.ZIndex = 32
+
+        if hasSub then
+            local sub = Instance.new("TextLabel")
+            sub.Parent = card
+            sub.BackgroundTransparency = 1
+            sub.Position = UDim2.new(0, 32, 0, 28)
+            sub.Size = UDim2.new(1, -44, 0, 18)
+            sub.Font = Enum.Font.GothamMedium
+            sub.Text = subText
+            sub.TextSize = 11
+            sub.TextColor3 = t.TextSecondary
+            sub.TextXAlignment = Enum.TextXAlignment.Left
+            sub.TextTruncate = Enum.TextTruncate.AtEnd
+            sub.ZIndex = 32
+        end
+
+        local prog = Instance.new("Frame")
+        prog.Parent = card
+        prog.AnchorPoint = Vector2.new(0, 1)
+        prog.Position = UDim2.new(0, 10, 1, -2)
+        prog.Size = UDim2.new(1, -20, 0, 2)
+        prog.BackgroundColor3 = accentCol
+        prog.BackgroundTransparency = 0.2
+        prog.BorderSizePixel = 0
+        prog.ZIndex = 32
+        Fn.addCorner(prog, "pill")
+
+        local inInfo = TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+        Services.TweenService:Create(card, inInfo, {
+            Position = UDim2.new(1, 0, 0.5, 0),
+            GroupTransparency = 0,
+        }):Play()
+        Services.TweenService:Create(border, inInfo, {
+            Position = UDim2.new(1, 0, 0.5, 0),
+        }):Play()
+        Services.TweenService:Create(nStroke, TweenInfo.new(0.24), {
+            Transparency = 0.28,
+        }):Play()
+        Services.TweenService:Create(prog, TweenInfo.new(dur, Enum.EasingStyle.Linear), {
+            Size = UDim2.new(0, 0, 0, 2),
+        }):Play()
+
+        task.delay(dur, function()
+            if not slot or not slot.Parent then return end
+            local outInfo = TweenInfo.new(0.24, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
+            Services.TweenService:Create(card, outInfo, {
+                Position = UDim2.new(1, 90, 0.5, 0),
+                GroupTransparency = 1,
+            }):Play()
+            Services.TweenService:Create(border, outInfo, {
+                Position = UDim2.new(1, 90, 0.5, 0),
+            }):Play()
+            Services.TweenService:Create(nStroke, outInfo, { Transparency = 1 }):Play()
+            task.delay(0.25, function()
+                if slot and slot.Parent then slot:Destroy() end
+            end)
+        end)
+    end
 end)
 
 -- ============================================
--- 2) JSON CONFIG STORAGE ("Broa_Gui")
+-- 2) FULL JSON CONFIG STORAGE ("Broa_Gui")
 -- ============================================
 scope(function()
     function Fn.resolveConfigPath()
@@ -401,8 +741,14 @@ scope(function()
         if type(writefile) ~= "function" then return false end
         local path = Fn.resolveConfigPath()
         local payload = {
-            saveTheme = State.saveThemeEnabled,
-            theme = themeOverride or State.currentThemeName,
+            saveTheme        = State.saveThemeEnabled,
+            theme            = themeOverride or (State.saveThemeEnabled and State.currentThemeName or "Default"),
+            autoScaleEnabled = State.autoScaleEnabled,
+            manualScale      = State.manualScale,
+            keybindsEnabled  = State.keybindsEnabled,
+            toggleKey        = State.toggleKey and State.toggleKey.Name or "RightShift",
+            antiAfkEnabled   = State.antiAfkEnabled,
+            mode3DEnabled    = State.mode3DEnabled,
         }
         local encOk, encoded = pcall(function()
             return Services.HttpService:JSONEncode(payload)
@@ -422,9 +768,30 @@ scope(function()
                     return Services.HttpService:JSONDecode(raw)
                 end)
                 if decOk and type(data) == "table" then
-                    State.saveThemeEnabled = (data.saveTheme == true)
+                    if type(data.saveTheme) == "boolean" then
+                        State.saveThemeEnabled = data.saveTheme
+                    end
                     if State.saveThemeEnabled and type(data.theme) == "string" and Themes.Presets[data.theme] then
                         State.currentThemeName = data.theme
+                    end
+                    if type(data.autoScaleEnabled) == "boolean" then
+                        State.autoScaleEnabled = data.autoScaleEnabled
+                    end
+                    if type(data.manualScale) == "number" then
+                        State.manualScale = math.clamp(data.manualScale, Cfg.MIN_SCALE, Cfg.MAX_SCALE)
+                    end
+                    if type(data.keybindsEnabled) == "boolean" then
+                        State.keybindsEnabled = data.keybindsEnabled
+                    end
+                    if type(data.toggleKey) == "string" then
+                        local okK, kc = pcall(function() return Enum.KeyCode[data.toggleKey] end)
+                        if okK and kc then State.toggleKey = kc end
+                    end
+                    if type(data.antiAfkEnabled) == "boolean" then
+                        State.antiAfkEnabled = data.antiAfkEnabled
+                    end
+                    if type(data.mode3DEnabled) == "boolean" then
+                        State.mode3DEnabled = data.mode3DEnabled
                     end
                 end
             end
@@ -672,7 +1039,7 @@ scope(function()
 end)
 
 -- ============================================
--- 5) WINDOW WRAPPER, DRAG OUTLINE & AUTO SCALE
+-- 5) WINDOW WRAPPER (NATIVE UICORNER) & AUTO SCALE
 -- ============================================
 scope(function()
     local r = Cfg.WINDOW_CORNER_RADIUS
@@ -701,7 +1068,7 @@ scope(function()
     bloom.BorderSizePixel = 0
     bloom.ZIndex = 1
     bloom.Active = false
-    Fn.addCorner(bloom, r + 8)
+    Fn.addCorner(bloom, r + 6)
     UI.DragBloom = bloom
 
     local ring = Instance.new("Frame")
@@ -714,7 +1081,7 @@ scope(function()
     ring.BorderSizePixel = 0
     ring.ZIndex = 1
     ring.Active = false
-    Fn.addCorner(ring, r + 4)
+    Fn.addCorner(ring, r + 3)
     UI.DragRing = ring
 
     local ringStroke = Instance.new("UIStroke")
@@ -731,31 +1098,32 @@ scope(function()
     main.Parent = wrap
     main.Size = UDim2.new(1, 0, 1, 0)
     main.BackgroundColor3 = t.WindowBg
-    main.BackgroundTransparency = 0.14
+    main.BackgroundTransparency = t.WindowTrans
     main.GroupTransparency = 1
     main.BorderSizePixel = 0
     main.Active = true
     main.ZIndex = 2
     Fn.addCorner(main, r)
+    Fn.addSheen(main, Cfg.SHEEN_WINDOW)
     UI.MainFrame = main
 
-    local mainGrad = Instance.new("UIGradient")
-    mainGrad.Rotation = 135
-    mainGrad.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0.0, t.WindowGradA),
-        ColorSequenceKeypoint.new(0.5, t.WindowGradB),
-        ColorSequenceKeypoint.new(1.0, t.WindowGradC),
-    })
-    mainGrad.Parent = main
-    UI.MainGradient = mainGrad
+    local mainBorder = Instance.new("Frame")
+    mainBorder.Name = "MainBorder"
+    mainBorder.Parent = wrap
+    mainBorder.Size = UDim2.new(1, 0, 1, 0)
+    mainBorder.BackgroundTransparency = 1
+    mainBorder.BorderSizePixel = 0
+    mainBorder.ZIndex = 3
+    mainBorder.Active = false
+    Fn.addCorner(mainBorder, r)
 
     local mainStroke = Instance.new("UIStroke")
-    mainStroke.Thickness = 1.4
+    mainStroke.Thickness = 1.6
     mainStroke.Color = Color3.fromRGB(255, 255, 255)
-    mainStroke.Transparency = 0.74
+    mainStroke.Transparency = 0.56
     mainStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
     mainStroke.LineJoinMode = Enum.LineJoinMode.Round
-    mainStroke.Parent = main
+    mainStroke.Parent = mainBorder
     UI.MainStroke = mainStroke
 
     local strokeGrad = Instance.new("UIGradient")
@@ -771,8 +1139,8 @@ scope(function()
     function Fn.setDragOutlineState(active)
         local info = TweenInfo.new(active and 0.28 or 0.34, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
         Services.TweenService:Create(UI.MainStroke, info, {
-            Thickness = active and 3.4 or 1.4,
-            Transparency = active and 0.14 or 0.74,
+            Thickness = active and 3.4 or 1.6,
+            Transparency = active and 0.14 or 0.56,
         }):Play()
         Services.TweenService:Create(UI.DragRing, info, {
             Size = active and UDim2.new(1, 10, 1, 10) or UDim2.new(1, 2, 1, 2),
@@ -828,6 +1196,9 @@ scope(function()
         end
         Fn.refreshUIScale()
         if workspace.CurrentCamera then
+            if UI.Part3D and UI.Part3D.Parent then
+                UI.Part3D.Parent = workspace.CurrentCamera
+            end
             State.cameraConn = Fn.track(
                 workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(Fn.refreshUIScale)
             )
@@ -838,93 +1209,55 @@ scope(function()
 end)
 
 -- ============================================
--- 6) CURVED CORNER RESIZE HANDLES & BOTTOM DRAG BAR
+-- 6) NATIVE UICORNER RESIZE HANDLES & BOTTOM DRAG BAR
 -- ============================================
 scope(function()
     local gap   = Cfg.CURVE_GAP
-    local len   = Cfg.CURVE_LEN
     local thick = Cfg.CURVE_THICKNESS
     local rest  = Cfg.CURVE_REST_TRANS
+    local boxSz = 44
+    local pad   = gap + thick
 
     local function makeHandle(side)
         local isRight = (side == "Right")
-        local pad = gap + thick + 2
 
         local hitbox = Instance.new("TextButton")
         hitbox.Name = "ResizeCurve_" .. side
         hitbox.Parent = UI.WindowWrapper
         hitbox.AnchorPoint = Vector2.new(isRight and 1 or 0, 1)
         hitbox.Position = isRight and UDim2.new(1, pad, 1, pad) or UDim2.new(0, -pad, 1, pad)
-        hitbox.Size = UDim2.new(0, len + 10, 0, len + 10)
+        hitbox.Size = UDim2.new(0, boxSz, 0, boxSz)
         hitbox.BackgroundTransparency = 1
         hitbox.Text = ""
         hitbox.AutoButtonColor = false
+        hitbox.ClipsDescendants = true
         hitbox.ZIndex = 9
         hitbox.Active = true
 
-        local curveGroup = Instance.new("CanvasGroup")
-        curveGroup.Parent = hitbox
-        curveGroup.Size = UDim2.new(1, 0, 1, 0)
-        curveGroup.BackgroundTransparency = 1
-        curveGroup.GroupTransparency = rest
-        curveGroup.BorderSizePixel = 0
-        curveGroup.ZIndex = 9
-        curveGroup.Active = false
-
-        local clip = Instance.new("Frame")
-        clip.Parent = curveGroup
-        clip.AnchorPoint = Vector2.new(isRight and 1 or 0, 1)
-        clip.Position = isRight and UDim2.new(1, -2, 1, -2) or UDim2.new(0, 2, 1, -2)
-        clip.Size = UDim2.new(0, len, 0, len)
-        clip.BackgroundTransparency = 1
-        clip.BorderSizePixel = 0
-        clip.ClipsDescendants = true
-        clip.ZIndex = 9
-        clip.Active = false
-
-        local arcBox = Instance.new("Frame")
-        arcBox.Parent = clip
-        arcBox.AnchorPoint = Vector2.new(isRight and 1 or 0, 1)
-        arcBox.Position = isRight and UDim2.new(1, -thick, 1, -thick) or UDim2.new(0, thick, 1, -thick)
-        arcBox.Size = UDim2.new(0, len * 2, 0, len * 2)
-        arcBox.BackgroundTransparency = 1
-        arcBox.BorderSizePixel = 0
-        arcBox.ZIndex = 9
-        arcBox.Active = false
-        Fn.addCorner(arcBox, Cfg.WINDOW_CORNER_RADIUS + gap)
+        local arcFrame = Instance.new("Frame")
+        arcFrame.Parent = hitbox
+        arcFrame.AnchorPoint = Vector2.new(isRight and 1 or 0, 1)
+        arcFrame.Position = isRight and UDim2.new(1, -thick, 1, -thick) or UDim2.new(0, thick, 1, -thick)
+        arcFrame.Size = UDim2.new(0, 74, 0, 74)
+        arcFrame.BackgroundTransparency = 1
+        arcFrame.BorderSizePixel = 0
+        arcFrame.ZIndex = 9
+        arcFrame.Active = false
+        Fn.addCorner(arcFrame, Cfg.WINDOW_CORNER_RADIUS + gap)
 
         local arcStroke = Instance.new("UIStroke")
-        arcStroke.Thickness = thick
         arcStroke.Color = State.activeTheme.CurveColor
-        arcStroke.Transparency = 0
+        arcStroke.Transparency = rest
+        arcStroke.Thickness = thick
         arcStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-        arcStroke.Parent = arcBox
-
-        local function makeCap(pos)
-            local cap = Instance.new("Frame")
-            cap.Parent = curveGroup
-            cap.AnchorPoint = Vector2.new(0.5, 0.5)
-            cap.Position = pos
-            cap.Size = UDim2.new(0, thick, 0, thick)
-            cap.BackgroundColor3 = State.activeTheme.CurveColor
-            cap.BorderSizePixel = 0
-            cap.ZIndex = 9
-            cap.Active = false
-            Fn.addCorner(cap, "pill")
-            return cap
-        end
-
-        local capCenter = 2 + (thick * 0.5)
-        local capH = makeCap(isRight and UDim2.new(1, -(2 + len), 1, -capCenter) or UDim2.new(0, 2 + len, 1, -capCenter))
-        local capV = makeCap(isRight and UDim2.new(1, -capCenter, 1, -(2 + len)) or UDim2.new(0, capCenter, 1, -(2 + len)))
+        arcStroke.Parent = arcFrame
 
         local function setActive(active)
             local info = TweenInfo.new(0.20, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
-            local col = active and Color3.fromRGB(255, 255, 255) or State.activeTheme.CurveColor
-            Services.TweenService:Create(curveGroup, info, { GroupTransparency = active and 0.06 or rest }):Play()
-            Services.TweenService:Create(arcStroke, info, { Color = col }):Play()
-            Services.TweenService:Create(capH, info, { BackgroundColor3 = col }):Play()
-            Services.TweenService:Create(capV, info, { BackgroundColor3 = col }):Play()
+            Services.TweenService:Create(arcStroke, info, {
+                Transparency = active and 0.05 or rest,
+                Color = active and Color3.fromRGB(255, 255, 255) or State.activeTheme.CurveColor,
+            }):Play()
         end
 
         local thisDragging, rStartMouse, rStartW, rStartH, rStartPos, rDragInput = false, nil, 0, 0, nil, nil
@@ -974,7 +1307,8 @@ scope(function()
                 return
             end
             local scale = math.max(UI.UIScale.Scale, 0.1)
-            local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+            local vp = State.mode3DEnabled and Cfg.CANVAS_3D
+                or (workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720))
             local maxW = math.max(Cfg.MIN_WIN_W, (vp.X * 0.94) / scale)
             local maxH = math.max(Cfg.MIN_WIN_H, (vp.Y * 0.92) / scale)
 
@@ -998,9 +1332,7 @@ scope(function()
 
         table.insert(State.resizeHandles, {
             Hitbox = hitbox,
-            ArcStroke = arcStroke,
-            CapHoriz = capH,
-            CapVert = capV,
+            Stroke = arcStroke,
         })
     end
 
@@ -1038,7 +1370,7 @@ scope(function()
         local info = TweenInfo.new(0.20, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
         Services.TweenService:Create(UI.BottomDragLine, info, {
             Size = active and UDim2.new(0, 134, 0, thick + 1) or UDim2.new(0, 114, 0, thick),
-            BackgroundTransparency = active and 0.06 or rest,
+            BackgroundTransparency = active and 0.05 or rest,
             BackgroundColor3 = active and Color3.fromRGB(255, 255, 255) or State.activeTheme.CurveColor,
         }):Play()
     end
@@ -1059,7 +1391,7 @@ scope(function()
 end)
 
 -- ============================================
--- 7) AMBIENT FLOATING BOKEH LAYER
+-- 7) SUBTLE AMBIENT BOKEH LAYER
 -- ============================================
 scope(function()
     local layer = Instance.new("Frame")
@@ -1082,14 +1414,14 @@ scope(function()
         circle.ZIndex = 1
         circle.Active = false
 
-        local sz = math.random(60, 165)
+        local sz = math.random(60, 155)
         circle.Size = UDim2.new(0, sz, 0, sz)
         local px, py = math.random(0, 90) / 100, math.random(0, 90) / 100
         circle.Position = UDim2.new(px, 0, py, 0)
         Fn.addCorner(circle, "pill")
 
-        local dx, dy = math.random(-42, 42), math.random(-42, 42)
-        local peak = 1 - (math.random(5, 11) / 100)
+        local dx, dy = math.random(-38, 38), math.random(-38, 38)
+        local peak = 1 - (math.random(4, 8) / 100)
         local life = 7
 
         Services.TweenService:Create(circle, TweenInfo.new(life * 0.35, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {
@@ -1117,7 +1449,7 @@ scope(function()
     task.spawn(function()
         while UI.MainFrame and UI.MainFrame.Parent do
             spawnCircle()
-            task.wait(0.85)
+            task.wait(0.95)
         end
     end)
 end)
@@ -1137,11 +1469,12 @@ scope(function()
     sb.Position = UDim2.new(0, inset, 0, inset)
     sb.Size = UDim2.new(sScale, -inset, 1, -inset * 2)
     sb.BackgroundColor3 = t.SidebarBg
-    sb.BackgroundTransparency = 0.32
+    sb.BackgroundTransparency = t.SidebarTrans
     sb.BorderSizePixel = 0
     sb.ZIndex = 2
     sb.Active = false
-    Fn.addCorner(sb, 12)
+    Fn.addCorner(sb, Cfg.PANEL_CORNER_RADIUS)
+    UI.SidebarStroke = Fn.addStroke(sb, t.CardStroke, t.StrokeTrans, 1.3)
     UI.Sidebar = sb
 
     local cluster = Instance.new("Frame")
@@ -1209,7 +1542,7 @@ scope(function()
     sec.Text = "WORKSPACE"
     sec.TextSize = 10
     sec.TextColor3 = t.TextSecondary
-    sec.TextTransparency = 0.25
+    sec.TextTransparency = 0.12
     sec.TextXAlignment = Enum.TextXAlignment.Left
     sec.ZIndex = 3
     sec.Active = false
@@ -1232,25 +1565,20 @@ scope(function()
     tLayout.SortOrder = Enum.SortOrder.LayoutOrder
     tLayout.Padding = UDim.new(0, 6)
     tLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-
-    local tPad = Instance.new("UIPadding")
-    tPad.Parent = tScroll
-    tPad.PaddingLeft = UDim.new(0, 8)
-    tPad.PaddingRight = UDim.new(0, 8)
-    tPad.PaddingTop = UDim.new(0, 2)
-    tPad.PaddingBottom = UDim.new(0, 8)
+    Fn.addPadding(tScroll, 8, 8, 2, 8)
 
     local footer = Instance.new("Frame")
     footer.Parent = sb
     footer.AnchorPoint = Vector2.new(0, 1)
     footer.Position = UDim2.new(0, 10, 1, -10)
     footer.Size = UDim2.new(1, -20, 0, 28)
-    footer.BackgroundColor3 = t.BorderLight
-    footer.BackgroundTransparency = 0.92
+    footer.BackgroundColor3 = t.CardBg
+    footer.BackgroundTransparency = 0.16
     footer.BorderSizePixel = 0
     footer.ZIndex = 3
     footer.Active = false
-    Fn.addCorner(footer, 9)
+    Fn.addCorner(footer, 10)
+    UI.FooterStroke = Fn.addStroke(footer, t.CardStroke, t.StrokeTrans, 1.3)
     UI.SidebarFooter = footer
 
     local fDot = Instance.new("Frame")
@@ -1305,11 +1633,12 @@ scope(function()
     bar.Parent = right
     bar.Size = UDim2.new(1, 0, 0, th)
     bar.BackgroundColor3 = t.ToolbarBg
-    bar.BackgroundTransparency = 0.36
+    bar.BackgroundTransparency = t.ToolbarTrans
     bar.BorderSizePixel = 0
     bar.ZIndex = 3
     bar.Active = true
-    Fn.addCorner(bar, 12)
+    Fn.addCorner(bar, Cfg.PANEL_CORNER_RADIUS)
+    UI.ToolbarStroke = Fn.addStroke(bar, t.CardStroke, t.StrokeTrans, 1.3)
     UI.TitleBar = bar
 
     local activeTitle = Instance.new("TextLabel")
@@ -1354,7 +1683,7 @@ scope(function()
     badge.Position = UDim2.new(1, -12, 0.5, 0)
     badge.Size = UDim2.new(0, 72, 0, 26)
     badge.BackgroundColor3 = t.AccentPrimary
-    badge.BackgroundTransparency = 0.72
+    badge.BackgroundTransparency = 0.16
     badge.BorderSizePixel = 0
     badge.ZIndex = 4
     badge.Active = false
@@ -1368,7 +1697,7 @@ scope(function()
     titleLbl.Font = Enum.Font.GothamBold
     titleLbl.Text = "Broa"
     titleLbl.TextSize = 12
-    titleLbl.TextColor3 = t.TextPrimary
+    titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
     titleLbl.ZIndex = 5
     titleLbl.Active = false
     UI.TitleLabel = titleLbl
@@ -1376,18 +1705,19 @@ scope(function()
     local holder = Instance.new("Frame")
     holder.Name = "ContentHolder"
     holder.Parent = right
-    holder.Position = UDim2.new(0, 0, 0, th + 10)
-    holder.Size = UDim2.new(1, 0, 1, -(th + 10))
+    holder.Position = UDim2.new(0, -3, 0, th + 7)
+    holder.Size = UDim2.new(1, 6, 1, -(th + 4))
     holder.BackgroundTransparency = 1
     holder.BorderSizePixel = 0
     holder.ClipsDescendants = true
     holder.ZIndex = 2
     holder.Active = false
+    Fn.addPadding(holder, 3, 3, 3, 3)
     UI.ContentHolder = holder
 end)
 
 -- ============================================
--- 9) DYNAMIC TAB SYSTEM
+-- 9) DYNAMIC TAB SYSTEM (Main -> Player -> Settings -> 3D)
 -- ============================================
 scope(function()
     function Fn.createTab(name, iconStyle)
@@ -1402,7 +1732,7 @@ scope(function()
         btn.Text = ""
         btn.AutoButtonColor = false
         btn.ZIndex = 4
-        Fn.addCorner(btn, 9)
+        Fn.addCorner(btn, 10)
 
         local ind = Instance.new("Frame")
         ind.Parent = btn
@@ -1416,32 +1746,104 @@ scope(function()
         ind.Active = false
         Fn.addCorner(ind, "pill")
 
-        local dot = Instance.new("Frame")
-        dot.Parent = btn
-        dot.AnchorPoint = Vector2.new(0, 0.5)
-        dot.Position = UDim2.new(0, 15, 0.5, 0)
-        dot.Size = UDim2.new(0, 9, 0, 9)
-        dot.BackgroundColor3 = t.TextSecondary
-        dot.BackgroundTransparency = (iconStyle == "ring") and 1 or 0.15
-        dot.BorderSizePixel = 0
-        dot.ZIndex = 5
-        dot.Active = false
-        Fn.addCorner(dot, "pill")
+        local iconParts = {}
+        local iconStrokes = {}
 
-        local iconStroke
-        if iconStyle == "ring" then
-            iconStroke = Instance.new("UIStroke")
-            iconStroke.Thickness = 2
-            iconStroke.Color = t.TextSecondary
-            iconStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-            iconStroke.Parent = dot
+        if iconStyle == "player" then
+            local wrapIcon = Instance.new("Frame")
+            wrapIcon.Parent = btn
+            wrapIcon.AnchorPoint = Vector2.new(0, 0.5)
+            wrapIcon.Position = UDim2.new(0, 14, 0.5, 0)
+            wrapIcon.Size = UDim2.new(0, 11, 0, 12)
+            wrapIcon.BackgroundTransparency = 1
+            wrapIcon.ZIndex = 5
+            wrapIcon.Active = false
+
+            local head = Instance.new("Frame")
+            head.Parent = wrapIcon
+            head.AnchorPoint = Vector2.new(0.5, 0)
+            head.Position = UDim2.new(0.5, 0, 0, 0)
+            head.Size = UDim2.new(0, 5, 0, 5)
+            head.BackgroundColor3 = t.TextSecondary
+            head.BorderSizePixel = 0
+            head.ZIndex = 5
+            head.Active = false
+            Fn.addCorner(head, "pill")
+
+            local body = Instance.new("Frame")
+            body.Parent = wrapIcon
+            body.AnchorPoint = Vector2.new(0.5, 1)
+            body.Position = UDim2.new(0.5, 0, 1, 0)
+            body.Size = UDim2.new(0, 10, 0, 5)
+            body.BackgroundColor3 = t.TextSecondary
+            body.BorderSizePixel = 0
+            body.ZIndex = 5
+            body.Active = false
+            Fn.addCorner(body, "pill")
+
+            table.insert(iconParts, head)
+            table.insert(iconParts, body)
+        elseif iconStyle == "cube" then
+            local cubeWrap = Instance.new("Frame")
+            cubeWrap.Parent = btn
+            cubeWrap.AnchorPoint = Vector2.new(0, 0.5)
+            cubeWrap.Position = UDim2.new(0, 14, 0.5, 0)
+            cubeWrap.Size = UDim2.new(0, 11, 0, 11)
+            cubeWrap.BackgroundTransparency = 1
+            cubeWrap.ZIndex = 5
+            cubeWrap.Active = false
+
+            local backSq = Instance.new("Frame")
+            backSq.Parent = cubeWrap
+            backSq.Position = UDim2.new(0, 3, 0, 0)
+            backSq.Size = UDim2.new(0, 7, 0, 7)
+            backSq.BackgroundTransparency = 1
+            backSq.BorderSizePixel = 0
+            backSq.ZIndex = 5
+            Fn.addCorner(backSq, 2)
+            local s1 = Fn.addStroke(backSq, t.TextSecondary, 0.30, 1.4)
+
+            local frontSq = Instance.new("Frame")
+            frontSq.Parent = cubeWrap
+            frontSq.Position = UDim2.new(0, 0, 0, 3)
+            frontSq.Size = UDim2.new(0, 7, 0, 7)
+            frontSq.BackgroundTransparency = 1
+            frontSq.BorderSizePixel = 0
+            frontSq.ZIndex = 6
+            Fn.addCorner(frontSq, 2)
+            local s2 = Fn.addStroke(frontSq, t.TextSecondary, 0.05, 1.5)
+
+            table.insert(iconStrokes, s1)
+            table.insert(iconStrokes, s2)
+        else
+            local dot = Instance.new("Frame")
+            dot.Parent = btn
+            dot.AnchorPoint = Vector2.new(0, 0.5)
+            dot.Position = UDim2.new(0, 15, 0.5, 0)
+            dot.Size = UDim2.new(0, 9, 0, 9)
+            dot.BackgroundColor3 = t.TextSecondary
+            dot.BackgroundTransparency = (iconStyle == "ring") and 1 or 0.05
+            dot.BorderSizePixel = 0
+            dot.ZIndex = 5
+            dot.Active = false
+            Fn.addCorner(dot, "pill")
+            table.insert(iconParts, dot)
+
+            if iconStyle == "ring" then
+                local st = Instance.new("UIStroke")
+                st.Thickness = 2
+                st.Color = t.TextSecondary
+                st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                st.Parent = dot
+                table.insert(iconStrokes, st)
+            end
         end
 
         local lbl = Instance.new("TextLabel")
         lbl.Parent = btn
         lbl.BackgroundTransparency = 1
-        lbl.Position = UDim2.new(0, 31, 0, 0)
-        lbl.Size = UDim2.new(1, -37, 1, 0)
+        lbl.Position = UDim2.new(0, 32, 0, 0)
+        lbl.Size = UDim2.new(1, -38, 1, 0)
         lbl.Font = Enum.Font.GothamMedium
         lbl.Text = name
         lbl.TextSize = 13
@@ -1465,15 +1867,17 @@ scope(function()
             local col = selected and Color3.fromRGB(255, 255, 255) or State.activeTheme.TextSecondary
             Services.TweenService:Create(btn, TweenInfo.new(0.20, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
                 BackgroundColor3 = State.activeTheme.AccentPrimary,
-                BackgroundTransparency = selected and 0.14 or 1,
+                BackgroundTransparency = selected and 0.12 or 1,
             }):Play()
             Services.TweenService:Create(lbl, TweenInfo.new(0.20, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
                 TextColor3 = col,
-                Position = UDim2.new(0, selected and 33 or 31, 0, 0),
+                Position = UDim2.new(0, selected and 34 or 32, 0, 0),
             }):Play()
-            Services.TweenService:Create(dot, TweenInfo.new(0.20), { BackgroundColor3 = col }):Play()
-            if iconStroke then
-                Services.TweenService:Create(iconStroke, TweenInfo.new(0.20), { Color = col }):Play()
+            for _, part in ipairs(iconParts) do
+                Services.TweenService:Create(part, TweenInfo.new(0.20), { BackgroundColor3 = col }):Play()
+            end
+            for _, st in ipairs(iconStrokes) do
+                Services.TweenService:Create(st, TweenInfo.new(0.20), { Color = col }):Play()
             end
             Services.TweenService:Create(ind, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
                 Size = UDim2.new(0, 3, 0, selected and 16 or 0),
@@ -1486,12 +1890,12 @@ scope(function()
         btn.MouseEnter:Connect(function()
             if State.currentTab ~= tab then
                 Services.TweenService:Create(btn, TweenInfo.new(0.15), {
-                    BackgroundColor3 = State.activeTheme.BorderLight,
-                    BackgroundTransparency = 0.88,
+                    BackgroundColor3 = State.activeTheme.CardHover,
+                    BackgroundTransparency = 0.45,
                 }):Play()
                 Services.TweenService:Create(lbl, TweenInfo.new(0.15), {
                     TextColor3 = State.activeTheme.TextPrimary,
-                    Position = UDim2.new(0, 34, 0, 0),
+                    Position = UDim2.new(0, 35, 0, 0),
                 }):Play()
             end
         end)
@@ -1519,8 +1923,10 @@ scope(function()
         return tab
     end
 
-    UI.MainTab = Fn.createTab("Main", "dot")
+    UI.MainTab     = Fn.createTab("Main", "dot")
+    UI.PlayerTab   = Fn.createTab("Player", "player")
     UI.SettingsTab = Fn.createTab("Settings", "ring")
+    UI.Tab3D       = Fn.createTab("3D", "cube")
     UI.MainTab.Select()
 end)
 
@@ -1540,28 +1946,23 @@ scope(function()
         card.Position = pos
         card.Size = size
         card.BackgroundColor3 = t.CardBg
-        card.BackgroundTransparency = 0.28
+        card.BackgroundTransparency = t.CardTrans
         card.BorderSizePixel = 0
         card.ZIndex = 4
         card.Active = true
         card.ClipsDescendants = true
-        Fn.addCorner(card, 14)
+        Fn.addCorner(card, Cfg.CARD_CORNER_RADIUS)
+        Fn.addSheen(card, Cfg.SHEEN_CARD)
 
-        local grad = Instance.new("UIGradient")
-        grad.Rotation = 135
-        grad.Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0.0, t.CardGradA),
-            ColorSequenceKeypoint.new(1.0, t.CardGradB),
-        })
-        grad.Parent = card
+        local cStroke = Fn.addStroke(card, t.CardStroke, t.StrokeTrans, 1.3)
 
         local tint = Instance.new("Frame")
         tint.Parent = card
         tint.AnchorPoint = Vector2.new(1, 0)
-        tint.Position = UDim2.new(1, 20, 0, -20)
-        tint.Size = UDim2.new(0, 74, 0, 74)
+        tint.Position = UDim2.new(1, -10, 0, 10)
+        tint.Size = UDim2.new(0, 34, 0, 34)
         tint.BackgroundColor3 = currentAccent
-        tint.BackgroundTransparency = 0.86
+        tint.BackgroundTransparency = 0.84
         tint.BorderSizePixel = 0
         tint.ZIndex = 4
         tint.Active = false
@@ -1584,7 +1985,7 @@ scope(function()
         halo.Position = UDim2.new(0.5, 0, 0.5, 0)
         halo.Size = UDim2.new(1, 8, 1, 8)
         halo.BackgroundColor3 = currentAccent
-        halo.BackgroundTransparency = 0.74
+        halo.BackgroundTransparency = 0.72
         halo.BorderSizePixel = 0
         halo.ZIndex = 5
         halo.Active = false
@@ -1594,7 +1995,7 @@ scope(function()
         cap.Parent = card
         cap.BackgroundTransparency = 1
         cap.Position = UDim2.new(0, 30, 0, 9)
-        cap.Size = UDim2.new(1, -42, 0, 18)
+        cap.Size = UDim2.new(1, -54, 0, 18)
         cap.Font = Enum.Font.GothamBold
         cap.Text = string.upper(titleText or "")
         cap.TextColor3 = t.TextSecondary
@@ -1632,7 +2033,7 @@ scope(function()
         card.MouseEnter:Connect(function()
             Services.TweenService:Create(card, hoverInfo, {
                 BackgroundColor3 = State.activeTheme.CardHover,
-                BackgroundTransparency = 0.14,
+                BackgroundTransparency = State.activeTheme.CardHoverTrans,
             }):Play()
             Services.TweenService:Create(bar, hoverInfo, { Size = UDim2.new(0, 18, 0, 8) }):Play()
             Services.TweenService:Create(cap, hoverInfo, {
@@ -1643,7 +2044,7 @@ scope(function()
         card.MouseLeave:Connect(function()
             Services.TweenService:Create(card, hoverInfo, {
                 BackgroundColor3 = State.activeTheme.CardBg,
-                BackgroundTransparency = 0.28,
+                BackgroundTransparency = State.activeTheme.CardTrans,
             }):Play()
             Services.TweenService:Create(bar, hoverInfo, { Size = UDim2.new(0, 8, 0, 8) }):Play()
             Services.TweenService:Create(cap, hoverInfo, {
@@ -1654,9 +2055,9 @@ scope(function()
 
         task.spawn(function()
             while card and card.Parent do
-                Services.TweenService:Create(halo, TweenInfo.new(1.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { BackgroundTransparency = 0.54 }):Play()
+                Services.TweenService:Create(halo, TweenInfo.new(1.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { BackgroundTransparency = 0.52 }):Play()
                 task.wait(1.4)
-                Services.TweenService:Create(halo, TweenInfo.new(1.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { BackgroundTransparency = 0.84 }):Play()
+                Services.TweenService:Create(halo, TweenInfo.new(1.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { BackgroundTransparency = 0.82 }):Play()
                 task.wait(1.4)
             end
         end)
@@ -1672,11 +2073,14 @@ scope(function()
 
         Fn.onThemeApply(function(nt, info)
             currentAccent = overrideColor or nt[accentKey] or nt.AccentPrimary
-            Services.TweenService:Create(card, info, { BackgroundColor3 = nt.CardBg }):Play()
-            grad.Color = ColorSequence.new({
-                ColorSequenceKeypoint.new(0.0, nt.CardGradA),
-                ColorSequenceKeypoint.new(1.0, nt.CardGradB),
-            })
+            Services.TweenService:Create(card, info, {
+                BackgroundColor3 = nt.CardBg,
+                BackgroundTransparency = nt.CardTrans,
+            }):Play()
+            Services.TweenService:Create(cStroke, info, {
+                Color = nt.CardStroke,
+                Transparency = nt.StrokeTrans,
+            }):Play()
             Services.TweenService:Create(cap, info, { TextColor3 = nt.TextSecondary }):Play()
             Services.TweenService:Create(val, info, { TextColor3 = nt.TextPrimary }):Play()
             Services.TweenService:Create(bar, info, { BackgroundColor3 = currentAccent }):Play()
@@ -1713,17 +2117,1028 @@ scope(function()
 end)
 
 -- ============================================
--- 11) SETTINGS TAB
+-- 11) PLAYER TAB
+-- ============================================
+scope(function()
+    local t = State.activeTheme
+    local lp = Services.Players.LocalPlayer
+    local gap = Cfg.GAP
+
+    local function applyStat(statKey)
+        local entry = State.playerStats[statKey]
+        if not entry then return end
+        local pct = entry.Pct / 100
+
+        if statKey == "Gravity" then
+            workspace.Gravity = entry.Enabled and (pct * Cfg.MAX_GRAVITY) or Cfg.DEFAULT_GRAVITY
+            return
+        end
+
+        local char = lp and lp.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if not hum then return end
+
+        if statKey == "WalkSpeed" then
+            hum.WalkSpeed = entry.Enabled
+                and (Cfg.DEFAULT_WALKSPEED + pct * (Cfg.MAX_WALKSPEED - Cfg.DEFAULT_WALKSPEED))
+                or Cfg.DEFAULT_WALKSPEED
+        elseif statKey == "JumpPower" then
+            hum.UseJumpPower = true
+            hum.JumpPower = entry.Enabled
+                and (Cfg.DEFAULT_JUMPPOWER + pct * (Cfg.MAX_JUMPPOWER - Cfg.DEFAULT_JUMPPOWER))
+                or Cfg.DEFAULT_JUMPPOWER
+        end
+    end
+
+    if lp then
+        Fn.track(lp.CharacterAdded:Connect(function(char)
+            char:WaitForChild("Humanoid", 5)
+            task.wait(0.1)
+            if State.playerStats.WalkSpeed.Enabled then applyStat("WalkSpeed") end
+            if State.playerStats.JumpPower.Enabled then applyStat("JumpPower") end
+        end))
+    end
+
+    local topRow = Instance.new("Frame")
+    topRow.Parent = UI.PlayerTab.Content
+    topRow.Size = UDim2.new(1, 0, 1, -(46 + gap))
+    topRow.BackgroundTransparency = 1
+    topRow.ZIndex = 3
+    topRow.Active = false
+
+    local infoCard = Instance.new("Frame")
+    infoCard.Name = "UserInfoCard"
+    infoCard.Parent = topRow
+    infoCard.Size = UDim2.new(0.45, -gap / 2, 1, 0)
+    infoCard.BackgroundColor3 = t.CardBg
+    infoCard.BackgroundTransparency = t.CardTrans
+    infoCard.BorderSizePixel = 0
+    infoCard.ClipsDescendants = true
+    infoCard.ZIndex = 4
+    infoCard.Active = false
+    Fn.addCorner(infoCard, Cfg.CARD_CORNER_RADIUS)
+    Fn.addSheen(infoCard, Cfg.SHEEN_CARD)
+    local infoStroke = Fn.addStroke(infoCard, t.CardStroke, t.StrokeTrans, 1.3)
+
+    local infoHeader = Instance.new("Frame")
+    infoHeader.Parent = infoCard
+    infoHeader.Position = UDim2.new(0, 12, 0, 12)
+    infoHeader.Size = UDim2.new(1, -24, 0, 52)
+    infoHeader.BackgroundTransparency = 1
+    infoHeader.ZIndex = 5
+
+    local avBox = Instance.new("Frame")
+    avBox.Parent = infoHeader
+    avBox.Size = UDim2.new(0, 48, 0, 48)
+    avBox.Position = UDim2.new(0, 0, 0, 2)
+    avBox.BackgroundColor3 = t.InputBg
+    avBox.BorderSizePixel = 0
+    avBox.ZIndex = 5
+    Fn.addCorner(avBox, 12)
+    local avStroke = Fn.addStroke(avBox, t.AccentPrimary, 0.30, 1.4)
+
+    local avImg = Instance.new("ImageLabel")
+    avImg.Parent = avBox
+    avImg.Size = UDim2.new(1, 0, 1, 0)
+    avImg.BackgroundTransparency = 1
+    avImg.ZIndex = 6
+    Fn.addCorner(avImg, 12)
+
+    if lp then
+        task.spawn(function()
+            local ok, thumb = pcall(function()
+                return Services.Players:GetUserThumbnailAsync(lp.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
+            end)
+            if ok and thumb and avImg and avImg.Parent then
+                State.thumbCache[lp.UserId] = thumb
+                avImg.Image = thumb
+            end
+        end)
+    end
+
+    local dispLbl = Instance.new("TextLabel")
+    dispLbl.Parent = infoHeader
+    dispLbl.BackgroundTransparency = 1
+    dispLbl.Position = UDim2.new(0, 58, 0, 4)
+    dispLbl.Size = UDim2.new(1, -60, 0, 22)
+    dispLbl.Font = Enum.Font.GothamBold
+    dispLbl.Text = lp and (lp.DisplayName or lp.Name) or "Player"
+    dispLbl.TextSize = 14
+    dispLbl.TextColor3 = t.TextPrimary
+    dispLbl.TextXAlignment = Enum.TextXAlignment.Left
+    dispLbl.TextTruncate = Enum.TextTruncate.AtEnd
+    dispLbl.ZIndex = 5
+
+    local userLbl = Instance.new("TextLabel")
+    userLbl.Parent = infoHeader
+    userLbl.BackgroundTransparency = 1
+    userLbl.Position = UDim2.new(0, 58, 0, 26)
+    userLbl.Size = UDim2.new(1, -60, 0, 18)
+    userLbl.Font = Enum.Font.GothamMedium
+    userLbl.Text = lp and ("@" .. lp.Name) or "@unknown"
+    userLbl.TextSize = 11
+    userLbl.TextColor3 = t.TextSecondary
+    userLbl.TextXAlignment = Enum.TextXAlignment.Left
+    userLbl.TextTruncate = Enum.TextTruncate.AtEnd
+    userLbl.ZIndex = 5
+
+    local infoScroll = Instance.new("ScrollingFrame")
+    infoScroll.Parent = infoCard
+    infoScroll.Position = UDim2.new(0, 10, 0, 70)
+    infoScroll.Size = UDim2.new(1, -20, 1, -78)
+    infoScroll.BackgroundTransparency = 1
+    infoScroll.BorderSizePixel = 0
+    infoScroll.ScrollBarThickness = 2
+    infoScroll.ScrollBarImageColor3 = t.TextSecondary
+    infoScroll.ScrollBarImageTransparency = 0.65
+    infoScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+    infoScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    infoScroll.ZIndex = 5
+
+    local infoList = Instance.new("UIListLayout")
+    infoList.Parent = infoScroll
+    infoList.SortOrder = Enum.SortOrder.LayoutOrder
+    infoList.Padding = UDim.new(0, 6)
+    Fn.addPadding(infoScroll, 2, 6, 2, 4)
+
+    local infoRows = {}
+    local function addInfoRow(order, labelText, valueText, accentKey, isCopyable)
+        local row = Instance.new("Frame")
+        row.LayoutOrder = order
+        row.Parent = infoScroll
+        row.Size = UDim2.new(1, 0, 0, 30)
+        row.BackgroundColor3 = t.InputBg
+        row.BackgroundTransparency = 0.12
+        row.BorderSizePixel = 0
+        row.ZIndex = 5
+        Fn.addCorner(row, 9)
+        local rStroke = Fn.addStroke(row, t.CardStroke, t.StrokeTrans + 0.12, 1.3)
+
+        local dot = Instance.new("Frame")
+        dot.Parent = row
+        dot.AnchorPoint = Vector2.new(0, 0.5)
+        dot.Position = UDim2.new(0, 8, 0.5, 0)
+        dot.Size = UDim2.new(0, 6, 0, 6)
+        dot.BackgroundColor3 = t[accentKey] or t.AccentPrimary
+        dot.BorderSizePixel = 0
+        dot.ZIndex = 6
+        Fn.addCorner(dot, "pill")
+
+        local kLbl = Instance.new("TextLabel")
+        kLbl.Parent = row
+        kLbl.BackgroundTransparency = 1
+        kLbl.Position = UDim2.new(0, 19, 0, 0)
+        kLbl.Size = UDim2.new(0.52, -19, 1, 0)
+        kLbl.Font = Enum.Font.GothamSemibold
+        kLbl.Text = labelText
+        kLbl.TextSize = 11
+        kLbl.TextColor3 = t.TextSecondary
+        kLbl.TextXAlignment = Enum.TextXAlignment.Left
+        kLbl.TextTruncate = Enum.TextTruncate.AtEnd
+        kLbl.ZIndex = 6
+
+        local vObj
+        if isCopyable then
+            vObj = Instance.new("TextButton")
+            vObj.AutoButtonColor = false
+            vObj.TextColor3 = Fn.getLinkBlue()
+        else
+            vObj = Instance.new("TextLabel")
+            vObj.TextColor3 = t.TextPrimary
+        end
+
+        vObj.Parent = row
+        vObj.BackgroundTransparency = 1
+        vObj.AnchorPoint = Vector2.new(1, 0)
+        vObj.Position = UDim2.new(1, -8, 0, 0)
+        vObj.Size = UDim2.new(0.50, -8, 1, 0)
+        vObj.Font = Enum.Font.GothamBold
+        vObj.Text = valueText
+        vObj.TextSize = 11
+        vObj.TextXAlignment = Enum.TextXAlignment.Right
+        vObj.TextTruncate = Enum.TextTruncate.AtEnd
+        vObj.ZIndex = 6
+
+        if isCopyable then
+            vObj.MouseEnter:Connect(function()
+                Services.TweenService:Create(vObj, TweenInfo.new(0.14), {
+                    TextColor3 = State.activeTheme.AccentCyan,
+                }):Play()
+            end)
+            vObj.MouseLeave:Connect(function()
+                Services.TweenService:Create(vObj, TweenInfo.new(0.14), {
+                    TextColor3 = Fn.getLinkBlue(),
+                }):Play()
+            end)
+            vObj.MouseButton1Click:Connect(function()
+                Fn.copyToClipboard(valueText)
+                Fn.notify("Text Copied!", nil, "AccentCyan", 2.0)
+            end)
+        end
+
+        table.insert(infoRows, {
+            Row = row, Stroke = rStroke, Dot = dot, Key = kLbl, Val = vObj,
+            Accent = accentKey, IsCopyable = isCopyable,
+        })
+        return vObj
+    end
+
+    addInfoRow(1, "Name", lp and lp.Name or "N/A", "AccentPrimary", false)
+    addInfoRow(2, "Age (Days)", lp and (tostring(lp.AccountAge) .. " days") or "0 days", "AccentCyan", false)
+    addInfoRow(3, "Account ID", lp and tostring(lp.UserId) or "0", "AccentPrimary", true)
+    local teamValLbl = addInfoRow(4, "Team", "None", "AccentGreen", false)
+    local teamCountLbl = addInfoRow(5, "Team Players", "No Team", "AccentOrange", false)
+
+    local function updateTeamInfo()
+        for _, c in ipairs(State.teamConns) do
+            if c.Connected then c:Disconnect() end
+        end
+        table.clear(State.teamConns)
+
+        local curTeam = lp and lp.Team or nil
+        if not curTeam then
+            teamValLbl.Text = "None"
+            teamCountLbl.Text = "No Team"
+            return
+        end
+
+        teamValLbl.Text = curTeam.Name
+        local function syncCount()
+            if lp and lp.Team == curTeam then
+                teamCountLbl.Text = tostring(#curTeam:GetPlayers())
+            else
+                teamCountLbl.Text = "No Team"
+            end
+        end
+        syncCount()
+
+        table.insert(State.teamConns, curTeam.PlayerAdded:Connect(function()
+            task.defer(syncCount)
+        end))
+        table.insert(State.teamConns, curTeam.PlayerRemoved:Connect(function()
+            task.defer(syncCount)
+        end))
+    end
+
+    updateTeamInfo()
+    if lp then
+        Fn.track(lp:GetPropertyChangedSignal("Team"):Connect(updateTeamInfo))
+    end
+    Fn.track(Services.Players.PlayerAdded:Connect(function() task.defer(updateTeamInfo) end))
+    Fn.track(Services.Players.PlayerRemoving:Connect(function() task.defer(updateTeamInfo) end))
+
+    local sliderPanel = Instance.new("Frame")
+    sliderPanel.Name = "VerticalSlidersPanel"
+    sliderPanel.Parent = topRow
+    sliderPanel.AnchorPoint = Vector2.new(1, 0)
+    sliderPanel.Position = UDim2.new(1, 0, 0, 0)
+    sliderPanel.Size = UDim2.new(0.55, -gap / 2, 1, 0)
+    sliderPanel.BackgroundTransparency = 1
+    sliderPanel.ZIndex = 4
+    sliderPanel.Active = false
+
+    local colGap = 8
+    local function makeVerticalSliderColumn(colIndex, statKey, displayTitle, accentKey)
+        local xScale = (colIndex - 1) / 3
+        local xOffset = (colIndex == 1) and 0 or ((colIndex == 2) and (colGap / 3) or (colGap * 2 / 3))
+        local wOffset = -(colGap * 2 / 3)
+
+        local col = Instance.new("Frame")
+        col.Name = statKey .. "Column"
+        col.Parent = sliderPanel
+        col.Position = UDim2.new(xScale, xOffset, 0, 0)
+        col.Size = UDim2.new(1 / 3, wOffset, 1, 0)
+        col.BackgroundColor3 = t.CardBg
+        col.BackgroundTransparency = t.CardTrans
+        col.BorderSizePixel = 0
+        col.ClipsDescendants = true
+        col.ZIndex = 4
+        col.Active = true
+        Fn.addCorner(col, Cfg.CARD_CORNER_RADIUS)
+        Fn.addSheen(col, Cfg.SHEEN_CARD)
+        local cStroke = Fn.addStroke(col, t.CardStroke, t.StrokeTrans, 1.3)
+
+        local trackHit = Instance.new("TextButton")
+        trackHit.Name = "SliderTrack"
+        trackHit.Parent = col
+        trackHit.Position = UDim2.new(0, 6, 0, 6)
+        trackHit.Size = UDim2.new(1, -12, 1, -48)
+        trackHit.BackgroundColor3 = t.InputBg
+        trackHit.BackgroundTransparency = 0.08
+        trackHit.BorderSizePixel = 0
+        trackHit.ClipsDescendants = true
+        trackHit.Text = ""
+        trackHit.AutoButtonColor = false
+        trackHit.ZIndex = 5
+        Fn.addCorner(trackHit, 10)
+        local trStroke = Fn.addStroke(trackHit, t.CardStroke, t.StrokeTrans + 0.08, 1.3)
+
+        local fill = Instance.new("Frame")
+        fill.Name = "Fill"
+        fill.Parent = trackHit
+        fill.AnchorPoint = Vector2.new(0, 1)
+        fill.Position = UDim2.new(0, 0, 1, 0)
+        fill.Size = UDim2.new(1, 0, 0, 0)
+        fill.BackgroundColor3 = t[accentKey] or t.AccentPrimary
+        fill.BackgroundTransparency = 0.14
+        fill.BorderSizePixel = 0
+        fill.ZIndex = 6
+        fill.Active = false
+        Fn.addCorner(fill, 10)
+
+        local fillCap = Instance.new("Frame")
+        fillCap.Parent = fill
+        fillCap.AnchorPoint = Vector2.new(0.5, 0)
+        fillCap.Position = UDim2.new(0.5, 0, 0, 3)
+        fillCap.Size = UDim2.new(0.42, 0, 0, 3)
+        fillCap.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+        fillCap.BackgroundTransparency = 0.25
+        fillCap.BorderSizePixel = 0
+        fillCap.Visible = false
+        fillCap.ZIndex = 7
+        fillCap.Active = false
+        Fn.addCorner(fillCap, "pill")
+
+        local insideLbl = Instance.new("TextLabel")
+        insideLbl.Name = "InsideLabel"
+        insideLbl.Parent = trackHit
+        insideLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+        insideLbl.Position = UDim2.new(0.5, 0, 0.5, 0)
+        insideLbl.Size = UDim2.new(1, -10, 0, 44)
+        insideLbl.BackgroundTransparency = 1
+        insideLbl.Font = Enum.Font.GothamBold
+        insideLbl.Text = displayTitle .. " 0%"
+        insideLbl.TextColor3 = t.TextPrimary
+        insideLbl.TextStrokeColor3 = Color3.fromRGB(10, 12, 20)
+        insideLbl.TextStrokeTransparency = 0.68
+        insideLbl.TextWrapped = true
+        insideLbl.TextScaled = true
+        insideLbl.ZIndex = 8
+        insideLbl.Active = false
+
+        local lblCon = Instance.new("UITextSizeConstraint")
+        lblCon.MinTextSize = 10
+        lblCon.MaxTextSize = 14
+        lblCon.Parent = insideLbl
+
+        local function setSliderFromY(absY)
+            local topY = trackHit.AbsolutePosition.Y
+            local h = math.max(trackHit.AbsoluteSize.Y, 1)
+            local rel = math.clamp(1 - ((absY - topY) / h), 0, 1)
+            local pct = math.floor(rel * 100 + 0.5)
+            State.playerStats[statKey].Pct = pct
+            fill.Size = UDim2.new(1, 0, pct / 100, 0)
+            fillCap.Visible = (pct >= 4)
+            insideLbl.Text = string.format("%s %d%%", displayTitle, pct)
+            if State.playerStats[statKey].Enabled then
+                applyStat(statKey)
+            end
+        end
+
+        local thisSlide = false
+        trackHit.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+                thisSlide = true
+                State.sliderDragging = true
+                setSliderFromY(input.Position.Y)
+                input.Changed:Connect(function()
+                    if input.UserInputState == Enum.UserInputState.End then
+                        thisSlide = false
+                        State.sliderDragging = false
+                    end
+                end)
+            end
+        end)
+
+        Fn.track(Services.UserInputService.InputChanged:Connect(function(input)
+            if thisSlide and (input.UserInputType == Enum.UserInputType.MouseMovement
+            or input.UserInputType == Enum.UserInputType.Touch) then
+                setSliderFromY(input.Position.Y)
+            end
+        end))
+
+        local togBtn = Instance.new("TextButton")
+        togBtn.Name = "ToggleButton"
+        togBtn.Parent = col
+        togBtn.AnchorPoint = Vector2.new(0, 1)
+        togBtn.Position = UDim2.new(0, 6, 1, -6)
+        togBtn.Size = UDim2.new(1, -12, 0, 32)
+        togBtn.BackgroundColor3 = Color3.fromRGB(18, 20, 28)
+        togBtn.BorderSizePixel = 0
+        togBtn.Font = Enum.Font.GothamBold
+        togBtn.Text = "OFF"
+        togBtn.TextSize = 11
+        togBtn.TextColor3 = Color3.fromRGB(146, 154, 174)
+        togBtn.AutoButtonColor = false
+        togBtn.ZIndex = 6
+        Fn.addCorner(togBtn, 9)
+        local togStroke = Fn.addStroke(togBtn, Color3.fromRGB(68, 76, 96), 0.35, 1.3)
+
+        local function refreshToggle()
+            local isOn = State.playerStats[statKey].Enabled
+            local info = TweenInfo.new(0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+            togBtn.Text = isOn and "ON" or "OFF"
+            Services.TweenService:Create(togBtn, info, {
+                BackgroundColor3 = isOn and Color3.fromRGB(242, 247, 255) or Color3.fromRGB(18, 20, 28),
+                TextColor3 = isOn and Color3.fromRGB(20, 26, 40) or Color3.fromRGB(146, 154, 174),
+            }):Play()
+            Services.TweenService:Create(togStroke, info, {
+                Color = isOn and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(68, 76, 96),
+                Transparency = isOn and 0.05 or 0.35,
+            }):Play()
+        end
+
+        togBtn.MouseButton1Click:Connect(function()
+            State.playerStats[statKey].Enabled = not State.playerStats[statKey].Enabled
+            refreshToggle()
+            applyStat(statKey)
+        end)
+
+        Fn.onThemeApply(function(nt, info)
+            Services.TweenService:Create(col, info, { BackgroundColor3 = nt.CardBg, BackgroundTransparency = nt.CardTrans }):Play()
+            Services.TweenService:Create(cStroke, info, { Color = nt.CardStroke, Transparency = nt.StrokeTrans }):Play()
+            Services.TweenService:Create(trackHit, info, { BackgroundColor3 = nt.InputBg }):Play()
+            Services.TweenService:Create(trStroke, info, { Color = nt.CardStroke, Transparency = nt.StrokeTrans + 0.08 }):Play()
+            Services.TweenService:Create(fill, info, { BackgroundColor3 = nt[accentKey] or nt.AccentPrimary }):Play()
+            Services.TweenService:Create(insideLbl, info, { TextColor3 = nt.TextPrimary }):Play()
+            refreshToggle()
+        end)
+
+        refreshToggle()
+    end
+
+    makeVerticalSliderColumn(1, "Gravity",   "Gravity",   "AccentPurple")
+    makeVerticalSliderColumn(2, "WalkSpeed", "WalkSpeed", "AccentPrimary")
+    makeVerticalSliderColumn(3, "JumpPower", "JumpPower", "AccentCyan")
+
+    local playlistBtn = Instance.new("TextButton")
+    playlistBtn.Name = "PlayerListBtn"
+    playlistBtn.Parent = UI.PlayerTab.Content
+    playlistBtn.AnchorPoint = Vector2.new(0, 1)
+    playlistBtn.Position = UDim2.new(0, 0, 1, 0)
+    playlistBtn.Size = UDim2.new(1, 0, 0, 44)
+    playlistBtn.BackgroundColor3 = t.AccentPrimary
+    playlistBtn.BackgroundTransparency = 0.08
+    playlistBtn.BorderSizePixel = 0
+    playlistBtn.Font = Enum.Font.GothamBold
+    playlistBtn.Text = "Player list (" .. tostring(#Services.Players:GetPlayers()) .. ")"
+    playlistBtn.TextSize = 14
+    playlistBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    playlistBtn.AutoButtonColor = false
+    playlistBtn.ZIndex = 5
+    Fn.addCorner(playlistBtn, 12)
+    Fn.addSheen(playlistBtn, Cfg.SHEEN_CARD)
+    local plStroke = Fn.addStroke(playlistBtn, t.BorderLight, 0.56, 1.3)
+    UI.PlaylistBtn = playlistBtn
+
+    local function updatePlaylistBtnCount()
+        playlistBtn.Text = "Player list (" .. tostring(#Services.Players:GetPlayers()) .. ")"
+    end
+    Fn.track(Services.Players.PlayerAdded:Connect(updatePlaylistBtnCount))
+    Fn.track(Services.Players.PlayerRemoving:Connect(updatePlaylistBtnCount))
+
+    playlistBtn.MouseEnter:Connect(function()
+        Services.TweenService:Create(playlistBtn, TweenInfo.new(0.16), {
+            BackgroundColor3 = State.activeTheme.AccentCyan,
+            BackgroundTransparency = 0.0,
+        }):Play()
+    end)
+    playlistBtn.MouseLeave:Connect(function()
+        Services.TweenService:Create(playlistBtn, TweenInfo.new(0.16), {
+            BackgroundColor3 = State.activeTheme.AccentPrimary,
+            BackgroundTransparency = 0.08,
+        }):Play()
+    end)
+    playlistBtn.MouseButton1Click:Connect(function()
+        Fn.openPlaylist()
+    end)
+
+    Fn.onThemeApply(function(nt, info)
+        infoScroll.ScrollBarImageColor3 = nt.TextSecondary
+        Services.TweenService:Create(infoCard, info, { BackgroundColor3 = nt.CardBg, BackgroundTransparency = nt.CardTrans }):Play()
+        Services.TweenService:Create(infoStroke, info, { Color = nt.CardStroke, Transparency = nt.StrokeTrans }):Play()
+        Services.TweenService:Create(avBox, info, { BackgroundColor3 = nt.InputBg }):Play()
+        Services.TweenService:Create(avStroke, info, { Color = nt.AccentPrimary }):Play()
+        Services.TweenService:Create(dispLbl, info, { TextColor3 = nt.TextPrimary }):Play()
+        Services.TweenService:Create(userLbl, info, { TextColor3 = nt.TextSecondary }):Play()
+        Services.TweenService:Create(playlistBtn, info, { BackgroundColor3 = nt.AccentPrimary }):Play()
+        Services.TweenService:Create(plStroke, info, { Color = nt.BorderLight }):Play()
+
+        for _, r in ipairs(infoRows) do
+            Services.TweenService:Create(r.Row, info, { BackgroundColor3 = nt.InputBg }):Play()
+            Services.TweenService:Create(r.Stroke, info, { Color = nt.CardStroke, Transparency = nt.StrokeTrans + 0.12 }):Play()
+            Services.TweenService:Create(r.Dot, info, { BackgroundColor3 = nt[r.Accent] or nt.AccentPrimary }):Play()
+            Services.TweenService:Create(r.Key, info, { TextColor3 = nt.TextSecondary }):Play()
+            if r.IsCopyable then
+                Services.TweenService:Create(r.Val, info, { TextColor3 = Fn.getLinkBlue() }):Play()
+            else
+                Services.TweenService:Create(r.Val, info, { TextColor3 = nt.TextPrimary }):Play()
+            end
+        end
+    end)
+end)
+
+-- ============================================
+-- 12) PLAYER LIST GUI & FUNCTIONS GUI
+-- ============================================
+scope(function()
+    local t = State.activeTheme
+
+    local function makePopupWindow(name, size, initPos, titleText, zBase)
+        local wrap = Instance.new("Frame")
+        wrap.Name = name .. "_Wrap"
+        wrap.Parent = UI.ScreenGui
+        wrap.AnchorPoint = Vector2.new(0.5, 0.5)
+        wrap.Position = initPos
+        wrap.Size = size
+        wrap.BackgroundTransparency = 1
+        wrap.BorderSizePixel = 0
+        wrap.Visible = false
+        wrap.ZIndex = zBase
+        wrap.Active = false
+
+        local wScale = Instance.new("UIScale")
+        wScale.Scale = State.currentBaseScale
+        wScale.Parent = wrap
+        table.insert(State.onScaleChanged, function(s) wScale.Scale = s end)
+
+        local win = Instance.new("CanvasGroup")
+        win.Name = name
+        win.Parent = wrap
+        win.Size = UDim2.new(1, 0, 1, 0)
+        win.BackgroundColor3 = t.WindowBg
+        win.BackgroundTransparency = t.WindowTrans
+        win.BorderSizePixel = 0
+        win.GroupTransparency = 1
+        win.Active = true
+        win.ZIndex = zBase
+        Fn.addCorner(win, 18)
+        Fn.addSheen(win, Cfg.SHEEN_WINDOW)
+
+        local borderFrame = Instance.new("Frame")
+        borderFrame.Parent = wrap
+        borderFrame.Size = UDim2.new(1, 0, 1, 0)
+        borderFrame.BackgroundTransparency = 1
+        borderFrame.BorderSizePixel = 0
+        borderFrame.ZIndex = zBase + 1
+        borderFrame.Active = false
+        Fn.addCorner(borderFrame, 18)
+        local wStroke = Fn.addStroke(borderFrame, t.CardStroke, 0.40, 1.5)
+
+        local header = Instance.new("Frame")
+        header.Parent = win
+        header.Position = UDim2.new(0, 10, 0, 10)
+        header.Size = UDim2.new(1, -20, 0, 40)
+        header.BackgroundColor3 = t.ToolbarBg
+        header.BackgroundTransparency = t.ToolbarTrans
+        header.BorderSizePixel = 0
+        header.ZIndex = zBase + 1
+        header.Active = true
+        Fn.addCorner(header, 12)
+        local hStroke = Fn.addStroke(header, t.CardStroke, t.StrokeTrans, 1.3)
+
+        local hTitle = Instance.new("TextLabel")
+        hTitle.Parent = header
+        hTitle.BackgroundTransparency = 1
+        hTitle.Position = UDim2.new(0, 14, 0, 0)
+        hTitle.Size = UDim2.new(1, -54, 1, 0)
+        hTitle.Font = Enum.Font.GothamBold
+        hTitle.Text = titleText
+        hTitle.TextSize = 14
+        hTitle.TextColor3 = t.TextPrimary
+        hTitle.TextXAlignment = Enum.TextXAlignment.Left
+        hTitle.TextTruncate = Enum.TextTruncate.AtEnd
+        hTitle.ZIndex = zBase + 2
+
+        local closeBtn = Instance.new("TextButton")
+        closeBtn.Parent = header
+        closeBtn.AnchorPoint = Vector2.new(1, 0.5)
+        closeBtn.Position = UDim2.new(1, -10, 0.5, 0)
+        closeBtn.Size = UDim2.new(0, 24, 0, 24)
+        closeBtn.BackgroundColor3 = Cfg.TRAFFIC_COLORS.Red
+        closeBtn.BorderSizePixel = 0
+        closeBtn.Font = Enum.Font.GothamBold
+        closeBtn.Text = "x"
+        closeBtn.TextSize = 12
+        closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        closeBtn.AutoButtonColor = false
+        closeBtn.ZIndex = zBase + 2
+        Fn.addCorner(closeBtn, "pill")
+
+        local body = Instance.new("Frame")
+        body.Parent = win
+        body.Position = UDim2.new(0, 10, 0, 58)
+        body.Size = UDim2.new(1, -20, 1, -68)
+        body.BackgroundTransparency = 1
+        body.ZIndex = zBase + 1
+
+        Fn.makeDraggable(header, wrap)
+
+        local function show()
+            wrap.Visible = true
+            win.GroupTransparency = 1
+            wStroke.Transparency = 1
+            Services.TweenService:Create(win, TweenInfo.new(0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+                GroupTransparency = 0,
+            }):Play()
+            Services.TweenService:Create(wStroke, TweenInfo.new(0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+                Transparency = 0.40,
+            }):Play()
+        end
+
+        local function hide()
+            Services.TweenService:Create(win, TweenInfo.new(0.16, Enum.EasingStyle.Quart, Enum.EasingDirection.In), {
+                GroupTransparency = 1,
+            }):Play()
+            Services.TweenService:Create(wStroke, TweenInfo.new(0.16, Enum.EasingStyle.Quart, Enum.EasingDirection.In), {
+                Transparency = 1,
+            }):Play()
+            task.delay(0.16, function()
+                if wrap and wrap.Parent and win.GroupTransparency > 0.9 then
+                    wrap.Visible = false
+                end
+            end)
+        end
+
+        closeBtn.MouseButton1Click:Connect(hide)
+
+        Fn.onThemeApply(function(nt, info)
+            Services.TweenService:Create(win, info, { BackgroundColor3 = nt.WindowBg, BackgroundTransparency = nt.WindowTrans }):Play()
+            Services.TweenService:Create(wStroke, info, { Color = nt.CardStroke }):Play()
+            Services.TweenService:Create(header, info, { BackgroundColor3 = nt.ToolbarBg, BackgroundTransparency = nt.ToolbarTrans }):Play()
+            Services.TweenService:Create(hStroke, info, { Color = nt.CardStroke, Transparency = nt.StrokeTrans }):Play()
+            Services.TweenService:Create(hTitle, info, { TextColor3 = nt.TextPrimary }):Play()
+        end)
+
+        return wrap, body, hTitle, show, hide
+    end
+
+    -- 1) FUNCTIONS GUI
+    local fnWin, fnBody, fnTitle, showFnWin = makePopupWindow(
+        "PlayerFunctionsGui",
+        UDim2.new(0, 340, 0, 230),
+        UDim2.new(0.56, 0, 0.52, 0),
+        "Functions",
+        16
+    )
+    UI.FunctionsWrap = fnWin
+
+    local fnCard = Instance.new("Frame")
+    fnCard.Parent = fnBody
+    fnCard.Size = UDim2.new(1, 0, 1, 0)
+    fnCard.BackgroundColor3 = t.CardBg
+    fnCard.BackgroundTransparency = t.CardTrans
+    fnCard.BorderSizePixel = 0
+    fnCard.ZIndex = 17
+    Fn.addCorner(fnCard, 14)
+    Fn.addSheen(fnCard, Cfg.SHEEN_CARD)
+    local fnCardStroke = Fn.addStroke(fnCard, t.CardStroke, t.StrokeTrans, 1.3)
+
+    local fnTargetLbl = Instance.new("TextLabel")
+    fnTargetLbl.Parent = fnCard
+    fnTargetLbl.BackgroundTransparency = 1
+    fnTargetLbl.Position = UDim2.new(0, 14, 0, 14)
+    fnTargetLbl.Size = UDim2.new(1, -28, 0, 22)
+    fnTargetLbl.Font = Enum.Font.GothamBold
+    fnTargetLbl.Text = "Target: None"
+    fnTargetLbl.TextSize = 14
+    fnTargetLbl.TextColor3 = t.AccentCyan
+    fnTargetLbl.TextXAlignment = Enum.TextXAlignment.Left
+    fnTargetLbl.ZIndex = 18
+
+    local fnRandomLbl = Instance.new("TextLabel")
+    fnRandomLbl.Parent = fnCard
+    fnRandomLbl.BackgroundTransparency = 1
+    fnRandomLbl.Position = UDim2.new(0, 14, 0, 46)
+    fnRandomLbl.Size = UDim2.new(1, -28, 1, -60)
+    fnRandomLbl.Font = Enum.Font.GothamMedium
+    fnRandomLbl.Text = "Random Label: Placeholder ready for player functions."
+    fnRandomLbl.TextSize = 13
+    fnRandomLbl.TextWrapped = true
+    fnRandomLbl.TextColor3 = t.TextPrimary
+    fnRandomLbl.TextXAlignment = Enum.TextXAlignment.Left
+    fnRandomLbl.TextYAlignment = Enum.TextYAlignment.Top
+    fnRandomLbl.ZIndex = 18
+
+    local randomSamples = {
+        "Random Label: Starlight module standing by.",
+        "Random Label: Ready for custom actions.",
+        "Random Label: Broa player function slot #1.",
+        "Random Label: Waiting for your next command.",
+    }
+
+    Fn.openFunctions = function(targetPlayer)
+        State.selectedPlayer = targetPlayer
+        if targetPlayer then
+            fnTitle.Text = "Functions - " .. (targetPlayer.DisplayName or targetPlayer.Name)
+            fnTargetLbl.Text = string.format("%s (@%s)", targetPlayer.DisplayName or targetPlayer.Name, targetPlayer.Name)
+        else
+            fnTitle.Text = "Functions"
+            fnTargetLbl.Text = "Target: Unknown"
+        end
+        fnRandomLbl.Text = randomSamples[math.random(1, #randomSamples)]
+        showFnWin()
+    end
+
+    -- 2) PLAYER LIST GUI
+    local plWin, plBody, plTitle, showPlWin = makePopupWindow(
+        "PlayerListGui",
+        UDim2.new(0, 420, 0, 360),
+        UDim2.new(0.5, 0, 0.5, 0),
+        "Player list (" .. tostring(#Services.Players:GetPlayers()) .. ")",
+        14
+    )
+    UI.PlaylistWrap = plWin
+
+    local searchWrap = Instance.new("Frame")
+    searchWrap.Name = "SearchBar"
+    searchWrap.Parent = plBody
+    searchWrap.Position = UDim2.new(0, 0, 0, 0)
+    searchWrap.Size = UDim2.new(1, 0, 0, 34)
+    searchWrap.BackgroundColor3 = t.InputBg
+    searchWrap.BackgroundTransparency = 0.04
+    searchWrap.BorderSizePixel = 0
+    searchWrap.ZIndex = 15
+    Fn.addCorner(searchWrap, 10)
+    local searchStroke = Fn.addStroke(searchWrap, t.CardStroke, t.StrokeTrans, 1.3)
+
+    local searchBox = Instance.new("TextBox")
+    searchBox.Name = "SearchInput"
+    searchBox.Parent = searchWrap
+    searchBox.BackgroundTransparency = 1
+    searchBox.Position = UDim2.new(0, 12, 0, 0)
+    searchBox.Size = UDim2.new(1, -40, 1, 0)
+    searchBox.Font = Enum.Font.GothamMedium
+    searchBox.PlaceholderText = "Search Player…"
+    searchBox.PlaceholderColor3 = t.TextSecondary
+    searchBox.Text = ""
+    searchBox.TextSize = 12
+    searchBox.TextColor3 = t.TextPrimary
+    searchBox.TextXAlignment = Enum.TextXAlignment.Left
+    searchBox.ClearTextOnFocus = false
+    searchBox.ZIndex = 16
+
+    local clearBtn = Instance.new("TextButton")
+    clearBtn.Parent = searchWrap
+    clearBtn.AnchorPoint = Vector2.new(1, 0.5)
+    clearBtn.Position = UDim2.new(1, -8, 0.5, 0)
+    clearBtn.Size = UDim2.new(0, 20, 0, 20)
+    clearBtn.BackgroundColor3 = t.CardHover
+    clearBtn.BackgroundTransparency = 0.25
+    clearBtn.BorderSizePixel = 0
+    clearBtn.Font = Enum.Font.GothamBold
+    clearBtn.Text = "x"
+    clearBtn.TextSize = 11
+    clearBtn.TextColor3 = t.TextPrimary
+    clearBtn.AutoButtonColor = false
+    clearBtn.Visible = false
+    clearBtn.ZIndex = 16
+    Fn.addCorner(clearBtn, "pill")
+
+    local plScroll = Instance.new("ScrollingFrame")
+    plScroll.Parent = plBody
+    plScroll.Position = UDim2.new(0, -2, 0, 42)
+    plScroll.Size = UDim2.new(1, 4, 1, -42)
+    plScroll.BackgroundTransparency = 1
+    plScroll.BorderSizePixel = 0
+    plScroll.ScrollBarThickness = 3
+    plScroll.ScrollBarImageColor3 = t.TextSecondary
+    plScroll.ScrollBarImageTransparency = 0.55
+    plScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+    plScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    plScroll.ZIndex = 15
+
+    local plLayout = Instance.new("UIListLayout")
+    plLayout.Parent = plScroll
+    plLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    plLayout.Padding = UDim.new(0, 8)
+    Fn.addPadding(plScroll, 2, 7, 2, 6)
+
+    local noResultLbl = Instance.new("TextLabel")
+    noResultLbl.Parent = plBody
+    noResultLbl.BackgroundTransparency = 1
+    noResultLbl.Position = UDim2.new(0, 0, 0, 72)
+    noResultLbl.Size = UDim2.new(1, 0, 0, 28)
+    noResultLbl.Font = Enum.Font.GothamSemibold
+    noResultLbl.Text = "No matching players"
+    noResultLbl.TextSize = 12
+    noResultLbl.TextColor3 = t.TextSecondary
+    noResultLbl.Visible = false
+    noResultLbl.ZIndex = 16
+
+    local playerRowRefs = {}
+
+    local function applySearchFilter()
+        local raw = searchBox.Text or ""
+        clearBtn.Visible = (#raw > 0)
+
+        local q = string.lower((raw:gsub("^%s+", ""):gsub("%s+$", "")))
+        if string.sub(q, 1, 1) == "@" then
+            q = string.sub(q, 2)
+        end
+
+        local visibleCount = 0
+        local totalCount = #playerRowRefs
+
+        for _, r in ipairs(playerRowRefs) do
+            if r.Row and r.Row.Parent then
+                local matches = (#q == 0)
+                    or (string.sub(r.LowerNick, 1, #q) == q)
+                    or (string.sub(r.LowerUser, 1, #q) == q)
+                r.Row.Visible = matches
+                if matches then visibleCount = visibleCount + 1 end
+            end
+        end
+
+        noResultLbl.Visible = (totalCount > 0 and visibleCount == 0)
+        if #q == 0 then
+            plTitle.Text = string.format("Player list (%d)", totalCount)
+        else
+            plTitle.Text = string.format("Player list (%d / %d)", visibleCount, totalCount)
+        end
+    end
+
+    searchBox:GetPropertyChangedSignal("Text"):Connect(applySearchFilter)
+    clearBtn.MouseButton1Click:Connect(function() searchBox.Text = "" end)
+
+    local function rebuildPlaylist()
+        for _, child in ipairs(plScroll:GetChildren()) do
+            if child:IsA("Frame") then child:Destroy() end
+        end
+        table.clear(playerRowRefs)
+
+        local ct = State.activeTheme
+        local players = Services.Players:GetPlayers()
+
+        for idx, plr in ipairs(players) do
+            local row = Instance.new("Frame")
+            row.LayoutOrder = idx
+            row.Name = "Plr_" .. tostring(plr.UserId)
+            row.Parent = plScroll
+            row.Size = UDim2.new(1, 0, 0, 58)
+            row.BackgroundColor3 = ct.CardBg
+            row.BackgroundTransparency = ct.CardTrans
+            row.BorderSizePixel = 0
+            row.ZIndex = 16
+            Fn.addCorner(row, 12)
+            Fn.addSheen(row, Cfg.SHEEN_CARD)
+            local rStroke = Fn.addStroke(row, ct.CardStroke, ct.StrokeTrans, 1.3)
+
+            local avWrap = Instance.new("Frame")
+            avWrap.Parent = row
+            avWrap.AnchorPoint = Vector2.new(0, 0.5)
+            avWrap.Position = UDim2.new(0, 10, 0.5, 0)
+            avWrap.Size = UDim2.new(0, 42, 0, 42)
+            avWrap.BackgroundColor3 = ct.InputBg
+            avWrap.BorderSizePixel = 0
+            avWrap.ZIndex = 17
+            Fn.addCorner(avWrap, 10)
+            local avSt = Fn.addStroke(avWrap, ct.AccentPrimary, 0.42, 1.3)
+
+            local thumbImg = Instance.new("ImageLabel")
+            thumbImg.Parent = avWrap
+            thumbImg.Size = UDim2.new(1, 0, 1, 0)
+            thumbImg.BackgroundTransparency = 1
+            thumbImg.ZIndex = 18
+            Fn.addCorner(thumbImg, 10)
+
+            if State.thumbCache[plr.UserId] then
+                thumbImg.Image = State.thumbCache[plr.UserId]
+            else
+                task.spawn(function()
+                    local ok, thumb = pcall(function()
+                        return Services.Players:GetUserThumbnailAsync(plr.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+                    end)
+                    if ok and thumb then
+                        State.thumbCache[plr.UserId] = thumb
+                        if thumbImg and thumbImg.Parent then thumbImg.Image = thumb end
+                    end
+                end)
+            end
+
+            local displayName = plr.DisplayName or plr.Name
+
+            local nickLbl = Instance.new("TextLabel")
+            nickLbl.Parent = row
+            nickLbl.BackgroundTransparency = 1
+            nickLbl.Position = UDim2.new(0, 62, 0, 10)
+            nickLbl.Size = UDim2.new(1, -162, 0, 20)
+            nickLbl.Font = Enum.Font.GothamBold
+            nickLbl.Text = displayName
+            nickLbl.TextSize = 13
+            nickLbl.TextColor3 = ct.TextPrimary
+            nickLbl.TextXAlignment = Enum.TextXAlignment.Left
+            nickLbl.TextTruncate = Enum.TextTruncate.AtEnd
+            nickLbl.ZIndex = 17
+
+            local handleLbl = Instance.new("TextLabel")
+            handleLbl.Parent = row
+            handleLbl.BackgroundTransparency = 1
+            handleLbl.Position = UDim2.new(0, 62, 0, 30)
+            handleLbl.Size = UDim2.new(1, -162, 0, 18)
+            handleLbl.Font = Enum.Font.GothamMedium
+            handleLbl.Text = "@" .. plr.Name
+            handleLbl.TextSize = 11
+            handleLbl.TextColor3 = ct.TextSecondary
+            handleLbl.TextXAlignment = Enum.TextXAlignment.Left
+            handleLbl.TextTruncate = Enum.TextTruncate.AtEnd
+            handleLbl.ZIndex = 17
+
+            local fnBtn = Instance.new("TextButton")
+            fnBtn.Parent = row
+            fnBtn.AnchorPoint = Vector2.new(1, 0.5)
+            fnBtn.Position = UDim2.new(1, -10, 0.5, 0)
+            fnBtn.Size = UDim2.new(0, 84, 0, 32)
+            fnBtn.BackgroundColor3 = ct.AccentPrimary
+            fnBtn.BackgroundTransparency = 0.08
+            fnBtn.BorderSizePixel = 0
+            fnBtn.Font = Enum.Font.GothamBold
+            fnBtn.Text = "Functions"
+            fnBtn.TextSize = 11
+            fnBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+            fnBtn.AutoButtonColor = false
+            fnBtn.ZIndex = 17
+            Fn.addCorner(fnBtn, 9)
+
+            fnBtn.MouseEnter:Connect(function()
+                Services.TweenService:Create(fnBtn, TweenInfo.new(0.14), {
+                    BackgroundColor3 = State.activeTheme.AccentCyan,
+                    BackgroundTransparency = 0.0,
+                }):Play()
+            end)
+            fnBtn.MouseLeave:Connect(function()
+                Services.TweenService:Create(fnBtn, TweenInfo.new(0.14), {
+                    BackgroundColor3 = State.activeTheme.AccentPrimary,
+                    BackgroundTransparency = 0.08,
+                }):Play()
+            end)
+            fnBtn.MouseButton1Click:Connect(function() Fn.openFunctions(plr) end)
+
+            table.insert(playerRowRefs, {
+                Row = row, Stroke = rStroke, Av = avWrap, AvStroke = avSt,
+                Nick = nickLbl, Handle = handleLbl, Btn = fnBtn,
+                LowerNick = string.lower(displayName),
+                LowerUser = string.lower(plr.Name),
+            })
+        end
+
+        applySearchFilter()
+    end
+
+    Fn.openPlaylist = function()
+        rebuildPlaylist()
+        showPlWin()
+    end
+
+    Fn.track(Services.Players.PlayerAdded:Connect(function()
+        if plWin.Visible then task.wait(0.1) rebuildPlaylist() end
+    end))
+    Fn.track(Services.Players.PlayerRemoving:Connect(function()
+        if plWin.Visible then task.wait(0.1) rebuildPlaylist() end
+    end))
+
+    Fn.onThemeApply(function(nt, info)
+        plScroll.ScrollBarImageColor3 = nt.TextSecondary
+        Services.TweenService:Create(searchWrap, info, { BackgroundColor3 = nt.InputBg }):Play()
+        Services.TweenService:Create(searchStroke, info, { Color = nt.CardStroke, Transparency = nt.StrokeTrans }):Play()
+        searchBox.PlaceholderColor3 = nt.TextSecondary
+        Services.TweenService:Create(searchBox, info, { TextColor3 = nt.TextPrimary }):Play()
+        Services.TweenService:Create(clearBtn, info, { BackgroundColor3 = nt.CardHover, TextColor3 = nt.TextPrimary }):Play()
+        Services.TweenService:Create(noResultLbl, info, { TextColor3 = nt.TextSecondary }):Play()
+
+        Services.TweenService:Create(fnCard, info, { BackgroundColor3 = nt.CardBg, BackgroundTransparency = nt.CardTrans }):Play()
+        Services.TweenService:Create(fnCardStroke, info, { Color = nt.CardStroke, Transparency = nt.StrokeTrans }):Play()
+        Services.TweenService:Create(fnTargetLbl, info, { TextColor3 = nt.AccentCyan }):Play()
+        Services.TweenService:Create(fnRandomLbl, info, { TextColor3 = nt.TextPrimary }):Play()
+
+        for _, r in ipairs(playerRowRefs) do
+            if r.Row and r.Row.Parent then
+                Services.TweenService:Create(r.Row, info, { BackgroundColor3 = nt.CardBg, BackgroundTransparency = nt.CardTrans }):Play()
+                Services.TweenService:Create(r.Stroke, info, { Color = nt.CardStroke, Transparency = nt.StrokeTrans }):Play()
+                Services.TweenService:Create(r.Av, info, { BackgroundColor3 = nt.InputBg }):Play()
+                Services.TweenService:Create(r.AvStroke, info, { Color = nt.AccentPrimary }):Play()
+                Services.TweenService:Create(r.Nick, info, { TextColor3 = nt.TextPrimary }):Play()
+                Services.TweenService:Create(r.Handle, info, { TextColor3 = nt.TextSecondary }):Play()
+                Services.TweenService:Create(r.Btn, info, { BackgroundColor3 = nt.AccentPrimary }):Play()
+            end
+        end
+    end)
+end)
+
+-- ============================================
+-- 13) SETTINGS TAB & 3D TAB (WITH REAL 3D SPATIAL ENGINE)
 -- ============================================
 scope(function()
     local scroll = Instance.new("ScrollingFrame")
     scroll.Parent = UI.SettingsTab.Content
-    scroll.Size = UDim2.new(1, 0, 1, 0)
+    scroll.Position = UDim2.new(0, -2, 0, -2)
+    scroll.Size = UDim2.new(1, 4, 1, 4)
     scroll.BackgroundTransparency = 1
     scroll.BorderSizePixel = 0
     scroll.ScrollBarThickness = 2
-    scroll.ScrollBarImageColor3 = Color3.fromRGB(220, 232, 255)
-    scroll.ScrollBarImageTransparency = 0.72
+    scroll.ScrollBarImageColor3 = State.activeTheme.TextSecondary
+    scroll.ScrollBarImageTransparency = 0.65
     scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
     scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
     scroll.ZIndex = 3
@@ -1732,33 +3147,24 @@ scope(function()
     sLayout.Parent = scroll
     sLayout.SortOrder = Enum.SortOrder.LayoutOrder
     sLayout.Padding = UDim.new(0, 10)
+    Fn.addPadding(scroll, 2, 6, 2, 8)
 
-    local sPad = Instance.new("UIPadding")
-    sPad.Parent = scroll
-    sPad.PaddingRight = UDim.new(0, 4)
-    sPad.PaddingBottom = UDim.new(0, 8)
-
-    local function makeCard(order, height, titleText, subText, accentKey)
+    local function makeCard(parent, order, height, titleText, subText, accentKey)
         local t = State.activeTheme
         local card = Instance.new("Frame")
         card.LayoutOrder = order
-        card.Parent = scroll
+        card.Parent = parent
         card.Size = UDim2.new(1, 0, 0, height)
         card.BackgroundColor3 = t.CardBg
-        card.BackgroundTransparency = 0.28
+        card.BackgroundTransparency = t.CardTrans
         card.BorderSizePixel = 0
         card.ClipsDescendants = true
         card.ZIndex = 4
         card.Active = false
-        Fn.addCorner(card, 14)
+        Fn.addCorner(card, Cfg.CARD_CORNER_RADIUS)
+        Fn.addSheen(card, Cfg.SHEEN_CARD)
 
-        local grad = Instance.new("UIGradient")
-        grad.Rotation = 135
-        grad.Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0.0, t.CardGradA),
-            ColorSequenceKeypoint.new(1.0, t.CardGradB),
-        })
-        grad.Parent = card
+        local cStroke = Fn.addStroke(card, t.CardStroke, t.StrokeTrans, 1.3)
 
         local dot = Instance.new("Frame")
         dot.Parent = card
@@ -1797,11 +3203,15 @@ scope(function()
         sub.Active = false
 
         Fn.onThemeApply(function(nt, info)
-            Services.TweenService:Create(card, info, { BackgroundColor3 = nt.CardBg }):Play()
-            grad.Color = ColorSequence.new({
-                ColorSequenceKeypoint.new(0.0, nt.CardGradA),
-                ColorSequenceKeypoint.new(1.0, nt.CardGradB),
-            })
+            scroll.ScrollBarImageColor3 = nt.TextSecondary
+            Services.TweenService:Create(card, info, {
+                BackgroundColor3 = nt.CardBg,
+                BackgroundTransparency = nt.CardTrans,
+            }):Play()
+            Services.TweenService:Create(cStroke, info, {
+                Color = nt.CardStroke,
+                Transparency = nt.StrokeTrans,
+            }):Play()
             Services.TweenService:Create(dot, info, { BackgroundColor3 = nt[accentKey] or nt.AccentPrimary }):Play()
             Services.TweenService:Create(title, info, { TextColor3 = nt.TextPrimary }):Play()
             Services.TweenService:Create(sub, info, { TextColor3 = nt.TextSecondary }):Play()
@@ -1816,7 +3226,7 @@ scope(function()
         btn.AnchorPoint = Vector2.new(1, 0)
         btn.Position = pos
         btn.Size = UDim2.new(0, 48, 0, 26)
-        btn.BackgroundColor3 = initialOn and State.activeTheme.AccentGreen or Color3.fromRGB(115, 125, 148)
+        btn.BackgroundColor3 = initialOn and State.activeTheme.AccentGreen or Color3.fromRGB(92, 100, 120)
         btn.BorderSizePixel = 0
         btn.Text = ""
         btn.AutoButtonColor = false
@@ -1837,7 +3247,7 @@ scope(function()
         local function setVisual(isOn)
             local info = TweenInfo.new(0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
             Services.TweenService:Create(btn, info, {
-                BackgroundColor3 = isOn and State.activeTheme.AccentGreen or Color3.fromRGB(115, 125, 148),
+                BackgroundColor3 = isOn and State.activeTheme.AccentGreen or Color3.fromRGB(92, 100, 120),
             }):Play()
             Services.TweenService:Create(knob, info, {
                 Position = isOn and UDim2.new(1, -23, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
@@ -1848,31 +3258,33 @@ scope(function()
     end
 
     local function makePill(parent, text, pos, size, isPrimary)
+        local t = State.activeTheme
         local b = Instance.new("TextButton")
         b.Parent = parent
         b.Position = pos
         b.Size = size
-        b.BackgroundColor3 = isPrimary and State.activeTheme.AccentPrimary or State.activeTheme.InputBg
-        b.BackgroundTransparency = 0.14
+        b.BackgroundColor3 = isPrimary and t.AccentPrimary or t.InputBg
+        b.BackgroundTransparency = isPrimary and 0.06 or 0.04
         b.BorderSizePixel = 0
         b.Font = Enum.Font.GothamBold
         b.Text = text
         b.TextSize = 13
-        b.TextColor3 = isPrimary and Color3.fromRGB(255, 255, 255) or State.activeTheme.TextPrimary
+        b.TextColor3 = isPrimary and Color3.fromRGB(255, 255, 255) or t.TextPrimary
         b.AutoButtonColor = false
         b.ZIndex = 6
-        Fn.addCorner(b, 9)
+        Fn.addCorner(b, Cfg.INPUT_CORNER_RADIUS)
+        local bStroke = Fn.addStroke(b, isPrimary and t.AccentPrimary or t.CardStroke, isPrimary and 0.45 or t.StrokeTrans, 1.3)
 
         b.MouseEnter:Connect(function()
             Services.TweenService:Create(b, TweenInfo.new(0.14), {
                 BackgroundColor3 = isPrimary and State.activeTheme.AccentCyan or State.activeTheme.CardHover,
-                BackgroundTransparency = 0.02,
+                BackgroundTransparency = 0.0,
             }):Play()
         end)
         b.MouseLeave:Connect(function()
             Services.TweenService:Create(b, TweenInfo.new(0.14), {
                 BackgroundColor3 = isPrimary and State.activeTheme.AccentPrimary or State.activeTheme.InputBg,
-                BackgroundTransparency = 0.14,
+                BackgroundTransparency = isPrimary and 0.06 or 0.04,
             }):Play()
         end)
         Fn.onThemeApply(function(nt, info)
@@ -1880,26 +3292,31 @@ scope(function()
                 BackgroundColor3 = isPrimary and nt.AccentPrimary or nt.InputBg,
                 TextColor3 = isPrimary and Color3.fromRGB(255, 255, 255) or nt.TextPrimary,
             }):Play()
+            Services.TweenService:Create(bStroke, info, {
+                Color = isPrimary and nt.AccentPrimary or nt.CardStroke,
+                Transparency = isPrimary and 0.45 or nt.StrokeTrans,
+            }):Play()
         end)
         return b
     end
 
-    -- 1) Theme Dropdown Card (hidden cleanly when collapsed)
+    -- 1) Theme Dropdown Card
     scope(function()
         local t = State.activeTheme
-        local themeCard = makeCard(1, Cfg.THEME_CLOSED_H, "Theme", "Choose a live glass theme for Broa", "AccentCyan")
+        local themeCard = makeCard(scroll, 1, Cfg.THEME_CLOSED_H, "Theme", "Choose a high-contrast glass theme for Broa", "AccentCyan")
 
         local dBtn = Instance.new("TextButton")
         dBtn.Parent = themeCard
         dBtn.Position = UDim2.new(0, 14, 0, 50)
         dBtn.Size = UDim2.new(1, -28, 0, 34)
         dBtn.BackgroundColor3 = t.InputBg
-        dBtn.BackgroundTransparency = 0.14
+        dBtn.BackgroundTransparency = 0.04
         dBtn.BorderSizePixel = 0
         dBtn.Text = ""
         dBtn.AutoButtonColor = false
         dBtn.ZIndex = 6
-        Fn.addCorner(dBtn, 9)
+        Fn.addCorner(dBtn, Cfg.INPUT_CORNER_RADIUS)
+        local dBtnStroke = Fn.addStroke(dBtn, t.CardStroke, t.StrokeTrans, 1.3)
 
         local dDot = Instance.new("Frame")
         dDot.Parent = dBtn
@@ -1985,12 +3402,12 @@ scope(function()
             opt.Parent = dList
             opt.Size = UDim2.new(1, 0, 0, Cfg.THEME_ROW_H)
             opt.BackgroundColor3 = isCur and t.AccentPrimary or t.InputBg
-            opt.BackgroundTransparency = isCur and 0.65 or 0.25
+            opt.BackgroundTransparency = isCur and 0.22 or 0.06
             opt.BorderSizePixel = 0
             opt.Text = ""
             opt.AutoButtonColor = false
             opt.ZIndex = 7
-            Fn.addCorner(opt, 8)
+            Fn.addCorner(opt, 9)
 
             local sw = Instance.new("Frame")
             sw.Parent = opt
@@ -2008,10 +3425,10 @@ scope(function()
             optText.BackgroundTransparency = 1
             optText.Position = UDim2.new(0, 28, 0, 0)
             optText.Size = UDim2.new(1, -66, 1, 0)
-            optText.Font = Enum.Font.GothamMedium
+            optText.Font = Enum.Font.GothamSemibold
             optText.Text = name
             optText.TextSize = 12
-            optText.TextColor3 = t.TextPrimary
+            optText.TextColor3 = isCur and Color3.fromRGB(255, 255, 255) or t.TextPrimary
             optText.TextXAlignment = Enum.TextXAlignment.Left
             optText.ZIndex = 8
             optText.Active = false
@@ -2025,7 +3442,7 @@ scope(function()
             tag.Font = Enum.Font.GothamBold
             tag.Text = isCur and "ON" or ""
             tag.TextSize = 10
-            tag.TextColor3 = t.AccentCyan
+            tag.TextColor3 = Color3.fromRGB(255, 255, 255)
             tag.TextXAlignment = Enum.TextXAlignment.Right
             tag.ZIndex = 8
             tag.Active = false
@@ -2033,14 +3450,14 @@ scope(function()
             opt.MouseEnter:Connect(function()
                 Services.TweenService:Create(opt, TweenInfo.new(0.12), {
                     BackgroundColor3 = State.activeTheme.CardHover,
-                    BackgroundTransparency = 0.08,
+                    BackgroundTransparency = 0.02,
                 }):Play()
             end)
             opt.MouseLeave:Connect(function()
                 local sel = (name == State.currentThemeName)
                 Services.TweenService:Create(opt, TweenInfo.new(0.12), {
                     BackgroundColor3 = sel and State.activeTheme.AccentPrimary or State.activeTheme.InputBg,
-                    BackgroundTransparency = sel and 0.65 or 0.25,
+                    BackgroundTransparency = sel and 0.22 or 0.06,
                 }):Play()
             end)
             opt.MouseButton1Click:Connect(function()
@@ -2053,6 +3470,7 @@ scope(function()
 
         Fn.onThemeApply(function(nt, info)
             Services.TweenService:Create(dBtn, info, { BackgroundColor3 = nt.InputBg }):Play()
+            Services.TweenService:Create(dBtnStroke, info, { Color = nt.CardStroke, Transparency = nt.StrokeTrans }):Play()
             Services.TweenService:Create(dDot, info, { BackgroundColor3 = nt.AccentPrimary }):Play()
             Services.TweenService:Create(dLbl, info, { TextColor3 = nt.TextPrimary }):Play()
             Services.TweenService:Create(dArrow, info, { TextColor3 = nt.TextSecondary }):Play()
@@ -2062,18 +3480,19 @@ scope(function()
                 local sel = (item.Name == State.currentThemeName)
                 Services.TweenService:Create(item.Btn, info, {
                     BackgroundColor3 = sel and nt.AccentPrimary or nt.InputBg,
-                    BackgroundTransparency = sel and 0.65 or 0.25,
+                    BackgroundTransparency = sel and 0.22 or 0.06,
                 }):Play()
-                Services.TweenService:Create(item.Text, info, { TextColor3 = nt.TextPrimary }):Play()
-                Services.TweenService:Create(item.Tag, info, { TextColor3 = nt.AccentCyan }):Play()
+                Services.TweenService:Create(item.Text, info, {
+                    TextColor3 = sel and Color3.fromRGB(255, 255, 255) or nt.TextPrimary,
+                }):Play()
                 item.Tag.Text = sel and "ON" or ""
             end
         end)
     end)
 
-    -- 2) Save Theme Toggle Card (JSON -> Broa_Gui/config.json)
+    -- 2) Save Theme Toggle Card
     scope(function()
-        local saveCard, saveSub = makeCard(2, 54, "Save Theme", "", "AccentGreen")
+        local saveCard, saveSub = makeCard(scroll, 2, 54, "Save Theme", "", "AccentGreen")
         local saveBtn, setSaveVisual = makeToggle(saveCard, UDim2.new(1, -14, 0, 14), State.saveThemeEnabled)
 
         local function refreshSaveUI()
@@ -2097,10 +3516,95 @@ scope(function()
         refreshSaveUI()
     end)
 
-    -- 3) Auto GUI Scale Card
+    -- 3) Keybinds Toggle & Rebind Card
     scope(function()
+        local kbCard, kbSub = makeCard(scroll, 3, 98, "Keybinds", "", "AccentOrange")
+        local kbToggle, setKbVisual = makeToggle(kbCard, UDim2.new(1, -14, 0, 12), State.keybindsEnabled)
+        local keyBtn = makePill(kbCard, "Toggle Key: " .. State.toggleKey.Name, UDim2.new(0, 14, 1, -46), UDim2.new(1, -28, 0, 34), false)
+
+        local function refreshKbUI()
+            setKbVisual(State.keybindsEnabled)
+            if State.bindingKey then
+                keyBtn.Text = "Press any key... (ESC to cancel)"
+            else
+                keyBtn.Text = "Toggle Key: " .. State.toggleKey.Name
+            end
+            kbSub.Text = State.keybindsEnabled
+                and string.format("Press [%s] to hide / show Broa", State.toggleKey.Name)
+                or "Disabled - turn on to toggle GUI with a key"
+        end
+
+        kbToggle.MouseButton1Click:Connect(function()
+            State.keybindsEnabled = not State.keybindsEnabled
+            Fn.saveConfig()
+            refreshKbUI()
+        end)
+
+        keyBtn.MouseButton1Click:Connect(function()
+            State.bindingKey = true
+            refreshKbUI()
+        end)
+
+        Fn.track(Services.UserInputService.InputBegan:Connect(function(input, gameProcessed)
+            if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+
+            if State.bindingKey then
+                State.bindingKey = false
+                if input.KeyCode ~= Enum.KeyCode.Escape and input.KeyCode ~= Enum.KeyCode.Unknown then
+                    State.toggleKey = input.KeyCode
+                    Fn.saveConfig()
+                end
+                refreshKbUI()
+                return
+            end
+
+            if State.keybindsEnabled and not gameProcessed and input.KeyCode == State.toggleKey then
+                Fn.toggleMinimize()
+            end
+        end))
+
+        Fn.onThemeApply(refreshKbUI)
+        refreshKbUI()
+    end)
+
+    -- 4) Anti-AFK Toggle Card
+    scope(function()
+        local afkCard, afkSub = makeCard(scroll, 4, 54, "Anti-AFK", "", "AccentPink")
+        local afkBtn, setAfkVisual = makeToggle(afkCard, UDim2.new(1, -14, 0, 14), State.antiAfkEnabled)
+
+        local function refreshAfkUI()
+            setAfkVisual(State.antiAfkEnabled)
+            afkSub.Text = State.antiAfkEnabled
+                and "Active - preventing 20-minute idle kick"
+                or "Off - click to block automatic idle kick"
+        end
+
+        afkBtn.MouseButton1Click:Connect(function()
+            State.antiAfkEnabled = not State.antiAfkEnabled
+            Fn.saveConfig()
+            refreshAfkUI()
+        end)
+
+        local lp = Services.Players.LocalPlayer
+        if lp then
+            Fn.track(lp.Idled:Connect(function()
+                if not State.antiAfkEnabled then return end
+                pcall(function()
+                    Services.VirtualUser:CaptureController()
+                    Services.VirtualUser:ClickButton2(Vector2.new())
+                end)
+            end))
+        end
+
+        Fn.onThemeApply(refreshAfkUI)
+        refreshAfkUI()
+    end)
+
+    -- 5) Auto GUI Scale Card (Instant-entry TextBox in the middle)
+    scope(function()
+        local t = State.activeTheme
         local scaleCard, scaleSub = makeCard(
-            3, 114,
+            scroll, 5, 114,
             "Auto GUI Scale",
             string.format("Base 1.00x | Min %.2fx | Max %.2fx", Cfg.MIN_SCALE, Cfg.MAX_SCALE),
             "AccentPrimary"
@@ -2118,52 +3622,130 @@ scope(function()
         row.Active = false
 
         local minusBtn = makePill(row, "- 0.05", UDim2.new(0, 0, 0, 0),    UDim2.new(0.28, -4, 1, 0), false)
-        local baseBtn  = makePill(row, "1.00x",  UDim2.new(0.28, 2, 0, 0), UDim2.new(0.44, -4, 1, 0), true)
         local plusBtn  = makePill(row, "+ 0.05", UDim2.new(0.72, 4, 0, 0), UDim2.new(0.28, -4, 1, 0), false)
+
+        local scaleBox = Instance.new("TextBox")
+        scaleBox.Name = "ScaleNumberInput"
+        scaleBox.Parent = row
+        scaleBox.Position = UDim2.new(0.28, 2, 0, 0)
+        scaleBox.Size = UDim2.new(0.44, -4, 1, 0)
+        scaleBox.BackgroundColor3 = t.AccentPrimary
+        scaleBox.BackgroundTransparency = 0.06
+        scaleBox.BorderSizePixel = 0
+        scaleBox.Font = Enum.Font.GothamBold
+        scaleBox.Text = string.format("%.2fx", State.currentBaseScale)
+        scaleBox.PlaceholderText = string.format("%.2f - %.2f", Cfg.MIN_SCALE, Cfg.MAX_SCALE)
+        scaleBox.PlaceholderColor3 = Color3.fromRGB(220, 236, 255)
+        scaleBox.TextSize = 13
+        scaleBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+        scaleBox.ClearTextOnFocus = true
+        scaleBox.ZIndex = 6
+        Fn.addCorner(scaleBox, Cfg.INPUT_CORNER_RADIUS)
+        local scaleBoxStroke = Fn.addStroke(scaleBox, t.AccentPrimary, 0.35, 1.3)
+
+        scaleBox.MouseEnter:Connect(function()
+            if not scaleBox:IsFocused() then
+                Services.TweenService:Create(scaleBox, TweenInfo.new(0.14), {
+                    BackgroundColor3 = State.activeTheme.AccentCyan,
+                    BackgroundTransparency = 0.0,
+                }):Play()
+            end
+        end)
+        scaleBox.MouseLeave:Connect(function()
+            if not scaleBox:IsFocused() then
+                Services.TweenService:Create(scaleBox, TweenInfo.new(0.14), {
+                    BackgroundColor3 = State.activeTheme.AccentPrimary,
+                    BackgroundTransparency = 0.06,
+                }):Play()
+            end
+        end)
+        scaleBox.Focused:Connect(function()
+            Services.TweenService:Create(scaleBox, TweenInfo.new(0.14), {
+                BackgroundColor3 = State.activeTheme.InputBg,
+                BackgroundTransparency = 0.0,
+                TextColor3 = State.activeTheme.TextPrimary,
+            }):Play()
+            Services.TweenService:Create(scaleBoxStroke, TweenInfo.new(0.14), {
+                Color = State.activeTheme.AccentCyan,
+                Transparency = 0.05,
+            }):Play()
+        end)
+        scaleBox.FocusLost:Connect(function()
+            local raw = (scaleBox.Text or ""):gsub("[xX%s]", "")
+            local num = tonumber(raw)
+            if num then
+                State.autoScaleEnabled = false
+                State.manualScale = math.clamp(math.floor(num * 100 + 0.5) / 100, Cfg.MIN_SCALE, Cfg.MAX_SCALE)
+                setAutoVisual(false)
+                Fn.refreshUIScale()
+                Fn.saveConfig()
+            end
+            scaleBox.Text = string.format("%.2fx", State.currentBaseScale)
+            Services.TweenService:Create(scaleBox, TweenInfo.new(0.16), {
+                BackgroundColor3 = State.activeTheme.AccentPrimary,
+                BackgroundTransparency = 0.06,
+                TextColor3 = Color3.fromRGB(255, 255, 255),
+            }):Play()
+            Services.TweenService:Create(scaleBoxStroke, TweenInfo.new(0.16), {
+                Color = State.activeTheme.AccentPrimary,
+                Transparency = 0.35,
+            }):Play()
+        end)
+
+        Fn.onThemeApply(function(nt, info)
+            if not scaleBox:IsFocused() then
+                Services.TweenService:Create(scaleBox, info, {
+                    BackgroundColor3 = nt.AccentPrimary,
+                    TextColor3 = Color3.fromRGB(255, 255, 255),
+                }):Play()
+                Services.TweenService:Create(scaleBoxStroke, info, {
+                    Color = nt.AccentPrimary,
+                }):Play()
+            end
+        end)
 
         table.insert(State.onScaleChanged, function(activeScale)
             scaleSub.Text = string.format(
                 "Base 1.00x | Min %.2fx | Max %.2fx | %s",
                 Cfg.MIN_SCALE, Cfg.MAX_SCALE, State.autoScaleEnabled and "Auto" or "Manual"
             )
-            baseBtn.Text = string.format("%.2fx", activeScale)
+            if not scaleBox:IsFocused() then
+                scaleBox.Text = string.format("%.2fx", activeScale)
+            end
         end)
 
         autoBtn.MouseButton1Click:Connect(function()
             State.autoScaleEnabled = not State.autoScaleEnabled
-            if not State.autoScaleEnabled then State.manualScale = Cfg.BASE_SCALE end
+            if not State.autoScaleEnabled then State.manualScale = State.currentBaseScale end
             setAutoVisual(State.autoScaleEnabled)
             Fn.refreshUIScale()
+            Fn.saveConfig()
         end)
         minusBtn.MouseButton1Click:Connect(function()
             State.autoScaleEnabled = false
             State.manualScale = math.clamp(math.floor((State.currentBaseScale - 0.05) * 100 + 0.5) / 100, Cfg.MIN_SCALE, Cfg.MAX_SCALE)
             setAutoVisual(false)
             Fn.refreshUIScale()
+            Fn.saveConfig()
         end)
         plusBtn.MouseButton1Click:Connect(function()
             State.autoScaleEnabled = false
             State.manualScale = math.clamp(math.floor((State.currentBaseScale + 0.05) * 100 + 0.5) / 100, Cfg.MIN_SCALE, Cfg.MAX_SCALE)
             setAutoVisual(false)
             Fn.refreshUIScale()
-        end)
-        baseBtn.MouseButton1Click:Connect(function()
-            State.autoScaleEnabled = false
-            State.manualScale = Cfg.BASE_SCALE
-            setAutoVisual(false)
-            Fn.refreshUIScale()
+            Fn.saveConfig()
         end)
 
         setAutoVisual(State.autoScaleEnabled)
         Fn.refreshUIScale()
     end)
 
-    -- 4) Window Size & Reset Card
+    -- 6) Window Size & Reset Card
     scope(function()
         local sizeCard = makeCard(
-            4, 98,
+            scroll, 6, 98,
             "Window Size & Layout",
-            "Drag outer corner curves to resize, or bottom bar to move",
+            "Drag corner arcs to resize, or bottom bar to move",
             "AccentPurple"
         )
 
@@ -2196,6 +3778,7 @@ scope(function()
             State.maximized = false
             State.manualScale = Cfg.BASE_SCALE
             Fn.refreshUIScale()
+            Fn.saveConfig()
             State.targetWindowPos = Cfg.POS_CENTER
             Services.TweenService:Create(UI.WindowWrapper, TweenInfo.new(0.36, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
                 Size = Cfg.SIZE_NORMAL,
@@ -2204,10 +3787,137 @@ scope(function()
             task.delay(0.38, Fn.onSizeUpdated)
         end)
     end)
+
+    -- ============================================
+    -- 3D TAB (SINGLE TOGGLE -> SPATIAL 3D MODE)
+    -- ============================================
+    scope(function()
+        local card3D, sub3D = makeCard(
+            UI.Tab3D.Content, 1, 62,
+            "3D Mode",
+            "Render Broa as a floating spatial window in 3D space",
+            "AccentCyan"
+        )
+        local tog3D, set3DVisual = makeToggle(card3D, UDim2.new(1, -14, 0, 18), State.mode3DEnabled)
+
+        local function refresh3DUI()
+            set3DVisual(State.mode3DEnabled)
+            sub3D.Text = State.mode3DEnabled
+                and "Active - Broa is floating in 3D spatial space"
+                or "Off - toggle on to project Broa into 3D space"
+        end
+
+        Fn.set3DMode = function(enabled)
+            State.mode3DEnabled = enabled
+
+            if enabled then
+                if not UI.Part3D or not UI.Part3D.Parent then
+                    local part = Instance.new("Part")
+                    part.Name = "Broa3DPlane"
+                    part.Size = Cfg.PART_3D_SIZE
+                    part.Anchored = true
+                    part.CanCollide = false
+                    part.CanTouch = false
+                    part.CanQuery = true
+                    part.CastShadow = false
+                    part.Transparency = 1
+                    part.Parent = workspace.CurrentCamera or workspace
+                    UI.Part3D = part
+                end
+
+                if not UI.SurfaceGui3D or not UI.SurfaceGui3D.Parent then
+                    local sGui = Instance.new("SurfaceGui")
+                    sGui:SetAttribute("BROA_GUI", true)
+                    sGui.Name = "Broa3DSurface"
+                    sGui.Adornee = UI.Part3D
+                    sGui.Face = Enum.NormalId.Front
+                    sGui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+                    sGui.CanvasSize = Cfg.CANVAS_3D
+                    sGui.AlwaysOnTop = true
+                    sGui.LightInfluence = 0
+                    sGui.ResetOnSpawn = false
+                    sGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+                    sGui.Enabled = not State.minimized
+                    sGui.Parent = Services.CoreGui
+                    UI.SurfaceGui3D = sGui
+                end
+
+                UI.WindowWrapper.Parent = UI.SurfaceGui3D
+                if UI.PlaylistWrap then UI.PlaylistWrap.Parent = UI.SurfaceGui3D end
+                if UI.FunctionsWrap then UI.FunctionsWrap.Parent = UI.SurfaceGui3D end
+
+                local cam = workspace.CurrentCamera
+                if cam then
+                    local startPos = cam.CFrame.Position + cam.CFrame.LookVector * Cfg.PART_3D_DISTANCE
+                    State.current3DCF = CFrame.lookAt(startPos, cam.CFrame.Position)
+                    UI.Part3D.CFrame = State.current3DCF
+                end
+
+                if State.render3DConn and State.render3DConn.Connected then
+                    State.render3DConn:Disconnect()
+                end
+                State.render3DConn = Services.RunService.RenderStepped:Connect(function(dt)
+                    local c = workspace.CurrentCamera
+                    if not c or not UI.Part3D or not UI.Part3D.Parent then return end
+                    if UI.Part3D.Parent ~= c then UI.Part3D.Parent = c end
+
+                    local bob = math.sin(os.clock() * 1.7) * 0.045
+                    local targetPos = c.CFrame.Position + c.CFrame.LookVector * Cfg.PART_3D_DISTANCE + c.CFrame.UpVector * bob
+
+                    -- Subtle mouse-driven 3D parallax tilt for clear spatial depth
+                    local vp = c.ViewportSize
+                    local mPos = Services.UserInputService:GetMouseLocation()
+                    local nx = math.clamp(((mPos.X / math.max(vp.X, 1)) - 0.5) * 2, -1, 1)
+                    local ny = math.clamp(((mPos.Y / math.max(vp.Y, 1)) - 0.5) * 2, -1, 1)
+
+                    local baseCF = CFrame.lookAt(targetPos, c.CFrame.Position)
+                    local tiltCF = CFrame.Angles(math.rad(-ny * 4.5), math.rad(nx * 6.5), 0)
+                    local desiredCF = baseCF * tiltCF
+
+                    if State.current3DCF then
+                        State.current3DCF = State.current3DCF:Lerp(desiredCF, 1 - math.exp(-dt * 7.5))
+                    else
+                        State.current3DCF = desiredCF
+                    end
+                    UI.Part3D.CFrame = State.current3DCF
+                end)
+            else
+                if State.render3DConn and State.render3DConn.Connected then
+                    State.render3DConn:Disconnect()
+                end
+                State.render3DConn = nil
+                State.current3DCF = nil
+
+                UI.WindowWrapper.Parent = UI.ScreenGui
+                if UI.PlaylistWrap then UI.PlaylistWrap.Parent = UI.ScreenGui end
+                if UI.FunctionsWrap then UI.FunctionsWrap.Parent = UI.ScreenGui end
+
+                if UI.SurfaceGui3D and UI.SurfaceGui3D.Parent then
+                    UI.SurfaceGui3D:Destroy()
+                end
+                UI.SurfaceGui3D = nil
+
+                if UI.Part3D and UI.Part3D.Parent then
+                    UI.Part3D:Destroy()
+                end
+                UI.Part3D = nil
+            end
+
+            refresh3DUI()
+        end
+
+        tog3D.MouseButton1Click:Connect(function()
+            Fn.set3DMode(not State.mode3DEnabled)
+            Fn.saveConfig()
+        end)
+
+        Fn.onThemeApply(refresh3DUI)
+        refresh3DUI()
+    end)
 end)
 
 -- ============================================
--- 12) MINIMIZE CAPSULE ("Broa | Fps: XX")
+-- 14) MINIMIZE CAPSULE ("Broa | Fps: XX")
 -- ============================================
 scope(function()
     local t = State.activeTheme
@@ -2219,7 +3929,7 @@ scope(function()
     pill.Position = UDim2.new(0.5, 0, 0, 16)
     pill.Size = Cfg.PILL_BASE_SIZE
     pill.BackgroundColor3 = t.PillBg
-    pill.BackgroundTransparency = 0.12
+    pill.BackgroundTransparency = 0.06
     pill.BorderSizePixel = 0
     pill.Text = ""
     pill.AutoButtonColor = false
@@ -2232,7 +3942,7 @@ scope(function()
     local pStroke = Instance.new("UIStroke")
     pStroke.Thickness = 1.6
     pStroke.Color = t.AccentCyan
-    pStroke.Transparency = 0.18
+    pStroke.Transparency = 0.16
     pStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
     pStroke.Parent = pill
 
@@ -2333,7 +4043,7 @@ scope(function()
 end)
 
 -- ============================================
--- 13) LIVE DATA UPDATERS
+-- 15) LIVE DATA UPDATERS
 -- ============================================
 scope(function()
     local lp = Services.Players.LocalPlayer
@@ -2445,7 +4155,7 @@ scope(function()
 end)
 
 -- ============================================
--- 14) CLOSE CONFIRMATION SHEET ("Close Broa?")
+-- 16) CLOSE CONFIRMATION SHEET ("Close Broa?")
 -- ============================================
 scope(function()
     local t = State.activeTheme
@@ -2453,7 +4163,7 @@ scope(function()
     local overlay = Instance.new("Frame")
     overlay.Parent = UI.MainFrame
     overlay.Size = UDim2.new(1, 0, 1, 0)
-    overlay.BackgroundColor3 = Color3.fromRGB(16, 22, 38)
+    overlay.BackgroundColor3 = Color3.fromRGB(8, 10, 18)
     overlay.BackgroundTransparency = 1
     overlay.BorderSizePixel = 0
     overlay.Visible = false
@@ -2467,10 +4177,11 @@ scope(function()
     dialog.Position = UDim2.new(0.5, 0, 0.5, 0)
     dialog.Size = UDim2.new(0, 274, 0, 174)
     dialog.BackgroundColor3 = t.DialogBg
-    dialog.BackgroundTransparency = 0.04
+    dialog.BackgroundTransparency = 0.02
     dialog.BorderSizePixel = 0
     dialog.ZIndex = 11
-    Fn.addCorner(dialog, 16)
+    Fn.addCorner(dialog, 18)
+    UI.DialogStroke = Fn.addStroke(dialog, t.CardStroke, t.StrokeTrans, 1.3)
     UI.Dialog = dialog
 
     local dScale = Instance.new("UIScale")
@@ -2485,7 +4196,7 @@ scope(function()
     icon.BackgroundColor3 = t.AccentPrimary
     icon.BorderSizePixel = 0
     icon.ZIndex = 12
-    Fn.addCorner(icon, 10)
+    Fn.addCorner(icon, 11)
     UI.AppIcon = icon
 
     local glyph = Instance.new("TextLabel")
@@ -2536,7 +4247,7 @@ scope(function()
     noBtn.TextColor3 = t.TextPrimary
     noBtn.AutoButtonColor = false
     noBtn.ZIndex = 12
-    Fn.addCorner(noBtn, 9)
+    Fn.addCorner(noBtn, 10)
     UI.NoBtn = noBtn
 
     local yesBtn = Instance.new("TextButton")
@@ -2552,14 +4263,14 @@ scope(function()
     yesBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
     yesBtn.AutoButtonColor = false
     yesBtn.ZIndex = 12
-    Fn.addCorner(yesBtn, 9)
+    Fn.addCorner(yesBtn, 10)
     UI.YesBtn = yesBtn
 
     UI.CloseBtn.MouseButton1Click:Connect(function()
         overlay.BackgroundTransparency = 1
         dScale.Scale = 0.88
         overlay.Visible = true
-        Services.TweenService:Create(overlay, TweenInfo.new(0.20), { BackgroundTransparency = 0.40 }):Play()
+        Services.TweenService:Create(overlay, TweenInfo.new(0.20), { BackgroundTransparency = 0.44 }):Play()
         Services.TweenService:Create(dScale, TweenInfo.new(0.26, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
     end)
 
@@ -2576,13 +4287,14 @@ scope(function()
         local info = TweenInfo.new(0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
         Services.TweenService:Create(UI.AnimScaleVal, info, { Value = 0.88 }):Play()
         Services.TweenService:Create(UI.MainFrame, info, { GroupTransparency = 1 }):Play()
+        Services.TweenService:Create(UI.MainStroke, info, { Transparency = 1 }):Play()
         task.wait(0.24)
         UI.ScreenGui:Destroy()
     end)
 end)
 
 -- ============================================
--- 15) MINIMIZE / MAXIMIZE, THEME APPLIER, DRAG & LAUNCH
+-- 17) MINIMIZE / MAXIMIZE, THEME APPLIER, DRAG & LAUNCH
 -- ============================================
 scope(function()
     local function toggleMaximize()
@@ -2594,7 +4306,7 @@ scope(function()
         task.delay(0.34, Fn.onSizeUpdated)
     end
 
-    UI.MinBtn.MouseButton1Click:Connect(function()
+    Fn.minimizeWindow = function()
         if State.minimized or State.busyState then return end
         State.busyState = true
         State.minimized = true
@@ -2603,8 +4315,10 @@ scope(function()
         local outInfo = TweenInfo.new(0.28, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
         Services.TweenService:Create(UI.AnimScaleVal, outInfo, { Value = 0.84 }):Play()
         Services.TweenService:Create(UI.MainFrame, outInfo, { GroupTransparency = 1 }):Play()
+        Services.TweenService:Create(UI.MainStroke, outInfo, { Transparency = 1 }):Play()
         task.wait(0.28)
         UI.WindowWrapper.Visible = false
+        if UI.SurfaceGui3D then UI.SurfaceGui3D.Enabled = false end
 
         UI.MinimizePill.Size = UDim2.new(0, 70, 0, 22)
         UI.MinimizePill.Visible = true
@@ -2612,12 +4326,10 @@ scope(function()
             Size = Cfg.PILL_BASE_SIZE,
         }):Play()
         State.busyState = false
-    end)
+    end
 
-    UI.MaxBtn.MouseButton1Click:Connect(toggleMaximize)
-
-    UI.MinimizePill.MouseButton1Click:Connect(function()
-        if State.pillDragged or not State.minimized or State.busyState then return end
+    Fn.restoreWindow = function()
+        if not State.minimized or State.busyState then return end
         State.busyState = true
         State.minimized = false
 
@@ -2629,13 +4341,30 @@ scope(function()
 
         UI.AnimScaleVal.Value = 0.86
         UI.MainFrame.GroupTransparency = 1
+        UI.MainStroke.Transparency = 1
+        if UI.SurfaceGui3D then UI.SurfaceGui3D.Enabled = true end
         UI.WindowWrapper.Visible = true
         Fn.setHandlesVisible(true)
 
         Services.TweenService:Create(UI.AnimScaleVal, TweenInfo.new(0.36, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Value = 1 }):Play()
         Services.TweenService:Create(UI.MainFrame, TweenInfo.new(0.28, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { GroupTransparency = 0 }):Play()
+        Services.TweenService:Create(UI.MainStroke, TweenInfo.new(0.28, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Transparency = 0.56 }):Play()
         task.wait(0.30)
         State.busyState = false
+    end
+
+    Fn.toggleMinimize = function()
+        if State.minimized then
+            task.spawn(Fn.restoreWindow)
+        else
+            task.spawn(Fn.minimizeWindow)
+        end
+    end
+
+    UI.MinBtn.MouseButton1Click:Connect(Fn.minimizeWindow)
+    UI.MaxBtn.MouseButton1Click:Connect(toggleMaximize)
+    UI.MinimizePill.MouseButton1Click:Connect(function()
+        if not State.pillDragged then Fn.restoreWindow() end
     end)
 
     UI.TitleBar.InputBegan:Connect(function(input)
@@ -2658,32 +4387,34 @@ scope(function()
         if State.saveThemeEnabled then Fn.saveConfig(themeName) end
 
         local info = TweenInfo.new(0.32, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
-        Services.TweenService:Create(UI.MainFrame, info, { BackgroundColor3 = t.WindowBg }):Play()
-        UI.MainGradient.Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0.0, t.WindowGradA),
-            ColorSequenceKeypoint.new(0.5, t.WindowGradB),
-            ColorSequenceKeypoint.new(1.0, t.WindowGradC),
-        })
+        Services.TweenService:Create(UI.MainFrame, info, {
+            BackgroundColor3 = t.WindowBg,
+            BackgroundTransparency = t.WindowTrans,
+        }):Play()
         UI.MainStrokeGrad.Color = ColorSequence.new({
             ColorSequenceKeypoint.new(0.0, t.StrokeA),
             ColorSequenceKeypoint.new(0.5, t.StrokeB),
             ColorSequenceKeypoint.new(1.0, t.StrokeC),
         })
+
         Services.TweenService:Create(UI.DragRingStroke, info, { Color = t.DragOutline }):Play()
         Services.TweenService:Create(UI.DragBloom, info, { BackgroundColor3 = t.DragOutline }):Play()
-        Services.TweenService:Create(UI.Sidebar, info, { BackgroundColor3 = t.SidebarBg }):Play()
+        Services.TweenService:Create(UI.Sidebar, info, { BackgroundColor3 = t.SidebarBg, BackgroundTransparency = t.SidebarTrans }):Play()
+        Services.TweenService:Create(UI.SidebarStroke, info, { Color = t.CardStroke, Transparency = t.StrokeTrans }):Play()
         Services.TweenService:Create(UI.SidebarSection, info, { TextColor3 = t.TextSecondary }):Play()
-        Services.TweenService:Create(UI.SidebarFooter, info, { BackgroundColor3 = t.BorderLight }):Play()
+        Services.TweenService:Create(UI.SidebarFooter, info, { BackgroundColor3 = t.CardBg }):Play()
+        Services.TweenService:Create(UI.FooterStroke, info, { Color = t.CardStroke, Transparency = t.StrokeTrans }):Play()
         Services.TweenService:Create(UI.FooterDot, info, { BackgroundColor3 = t.AccentGreen }):Play()
         Services.TweenService:Create(UI.FooterText, info, { TextColor3 = t.TextPrimary }):Play()
-        Services.TweenService:Create(UI.TitleBar, info, { BackgroundColor3 = t.ToolbarBg }):Play()
+        Services.TweenService:Create(UI.TitleBar, info, { BackgroundColor3 = t.ToolbarBg, BackgroundTransparency = t.ToolbarTrans }):Play()
+        Services.TweenService:Create(UI.ToolbarStroke, info, { Color = t.CardStroke, Transparency = t.StrokeTrans }):Play()
         Services.TweenService:Create(UI.ActiveTabTitle, info, { TextColor3 = t.TextPrimary }):Play()
         Services.TweenService:Create(UI.ClockLabel, info, { TextColor3 = t.TextSecondary }):Play()
         Services.TweenService:Create(UI.BrandBadge, info, { BackgroundColor3 = t.AccentPrimary }):Play()
-        Services.TweenService:Create(UI.TitleLabel, info, { TextColor3 = t.TextPrimary }):Play()
         Services.TweenService:Create(UI.MinimizePill, info, { BackgroundColor3 = t.PillBg }):Play()
         Services.TweenService:Create(UI.PillLabel, info, { TextColor3 = t.TextPrimary }):Play()
         Services.TweenService:Create(UI.Dialog, info, { BackgroundColor3 = t.DialogBg }):Play()
+        Services.TweenService:Create(UI.DialogStroke, info, { Color = t.CardStroke, Transparency = t.StrokeTrans }):Play()
         Services.TweenService:Create(UI.AppIcon, info, { BackgroundColor3 = t.AccentPrimary }):Play()
         Services.TweenService:Create(UI.DialogTitle, info, { TextColor3 = t.TextPrimary }):Play()
         Services.TweenService:Create(UI.DialogSub, info, { TextColor3 = t.TextSecondary }):Play()
@@ -2691,9 +4422,7 @@ scope(function()
         Services.TweenService:Create(UI.YesBtn, info, { BackgroundColor3 = t.AccentRed }):Play()
 
         for _, h in ipairs(State.resizeHandles) do
-            Services.TweenService:Create(h.ArcStroke, info, { Color = t.CurveColor }):Play()
-            Services.TweenService:Create(h.CapHoriz, info, { BackgroundColor3 = t.CurveColor }):Play()
-            Services.TweenService:Create(h.CapVert, info, { BackgroundColor3 = t.CurveColor }):Play()
+            Services.TweenService:Create(h.Stroke, info, { Color = t.CurveColor }):Play()
         end
         if not State.bottomBarDragging then
             Services.TweenService:Create(UI.BottomDragLine, info, { BackgroundColor3 = t.CurveColor }):Play()
@@ -2703,7 +4432,7 @@ scope(function()
     end
 
     local function beginDrag(input, fromBottomBar)
-        if State.resizing then return end
+        if State.resizing or State.sliderDragging then return end
         if input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch then
             State.dragging = true
@@ -2742,7 +4471,8 @@ scope(function()
     UI.BottomDragHitbox.InputChanged:Connect(trackMove)
 
     Fn.track(Services.UserInputService.InputChanged:Connect(function(input)
-        if State.dragging and not State.resizing and (input == State.dragInput or input.UserInputType == Enum.UserInputType.MouseMovement) then
+        if State.dragging and not State.resizing and not State.sliderDragging
+        and (input == State.dragInput or input.UserInputType == Enum.UserInputType.MouseMovement) then
             local delta = input.Position - State.dragStart
             State.targetWindowPos = UDim2.new(
                 State.startPos.X.Scale, State.startPos.X.Offset + delta.X,
@@ -2756,10 +4486,16 @@ scope(function()
         UI.WindowWrapper.Position = UI.WindowWrapper.Position:Lerp(State.targetWindowPos, 1 - math.exp(-dt * 24))
     end))
 
+    if State.mode3DEnabled then
+        Fn.set3DMode(true)
+    end
+
     Fn.setHandlesVisible(false)
+    UI.MainStroke.Transparency = 1
     task.defer(function()
         Services.TweenService:Create(UI.AnimScaleVal, TweenInfo.new(0.42, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Value = 1 }):Play()
         Services.TweenService:Create(UI.MainFrame, TweenInfo.new(0.32, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { GroupTransparency = 0 }):Play()
+        Services.TweenService:Create(UI.MainStroke, TweenInfo.new(0.32, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Transparency = 0.56 }):Play()
         task.delay(0.25, function()
             if not State.minimized then
                 Fn.setHandlesVisible(true)
