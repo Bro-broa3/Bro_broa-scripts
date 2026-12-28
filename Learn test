@@ -402,7 +402,7 @@ local State = {
     maximized         = false,
     bottomBarDragging = false,
     currentTab        = nil,
-    playerSubTabsOpen = true,
+    playerSubTabsOpen = false,
     dropdownOpen      = false,
     dropAnimToken     = 0,
     busyState         = false,
@@ -3226,10 +3226,10 @@ scope(function()
         return wrap, body, hTitle, show, hide
     end
 
-    -- 1) COLOR PALETTE GUI (Placeholder)
+    -- 1) COLOR PALETTE GUI
     local cpWin, cpBody, _, showCpWin = makePopupWindow(
         "ColorPaletteGui",
-        UDim2.new(0, 320, 0, 210),
+        UDim2.new(0, 410, 0, 326),
         UDim2.new(0.68, 0, 0.58, 0),
         "Color Palette",
         19,
@@ -3248,49 +3248,275 @@ scope(function()
     Fn.addSheen(cpCard, Cfg.SHEEN_CARD)
     local cpStroke = Fn.addStroke(cpCard, t.CardStroke, t.StrokeTrans, 1.3)
 
-    local cpSwatch = Instance.new("Frame")
-    cpSwatch.Parent = cpCard
-    cpSwatch.AnchorPoint = Vector2.new(0.5, 0)
-    cpSwatch.Position = UDim2.new(0.5, 0, 0, 16)
-    cpSwatch.Size = UDim2.new(0, 56, 0, 56)
-    cpSwatch.BackgroundColor3 = State.espColor
-    cpSwatch.BorderSizePixel = 0
-    cpSwatch.ZIndex = 21
-    Fn.addCorner(cpSwatch, "pill")
-    Fn.addStroke(cpSwatch, Color3.fromRGB(255, 255, 255), 0.2, 2)
+    local cpPreview = Instance.new("Frame")
+    cpPreview.Parent = cpCard
+    cpPreview.Position = UDim2.new(0, 14, 0, 14)
+    cpPreview.Size = UDim2.new(0, 92, 0, 76)
+    cpPreview.BackgroundColor3 = State.espColor
+    cpPreview.BorderSizePixel = 0
+    cpPreview.ZIndex = 21
+    Fn.addCorner(cpPreview, 12)
+    local cpPreviewStroke = Fn.addStroke(cpPreview, Color3.fromRGB(255, 255, 255), 0.18, 2)
 
-    local cpTitle = Instance.new("TextLabel")
-    cpTitle.Parent = cpCard
-    cpTitle.BackgroundTransparency = 1
-    cpTitle.Position = UDim2.new(0, 16, 0, 80)
-    cpTitle.Size = UDim2.new(1, -32, 0, 22)
-    cpTitle.Font = Enum.Font.GothamBold
-    cpTitle.Text = "ESP Color Palette"
-    cpTitle.TextSize = 14
-    cpTitle.TextColor3 = t.TextPrimary
-    cpTitle.ZIndex = 21
+    local cpPreviewTitle = Instance.new("TextLabel")
+    cpPreviewTitle.Parent = cpPreview
+    cpPreviewTitle.BackgroundTransparency = 1
+    cpPreviewTitle.Position = UDim2.new(0, 4, 1, -22)
+    cpPreviewTitle.Size = UDim2.new(1, -8, 0, 16)
+    cpPreviewTitle.Font = Enum.Font.GothamBold
+    cpPreviewTitle.Text = "PREVIEW"
+    cpPreviewTitle.TextSize = 9
+    cpPreviewTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+    cpPreviewTitle.TextStrokeTransparency = 0.45
+    cpPreviewTitle.ZIndex = 22
 
-    local cpSub = Instance.new("TextLabel")
-    cpSub.Parent = cpCard
-    cpSub.BackgroundTransparency = 1
-    cpSub.Position = UDim2.new(0, 16, 0, 104)
-    cpSub.Size = UDim2.new(1, -32, 0, 32)
-    cpSub.Font = Enum.Font.Gotham
-    cpSub.Text = "Placeholder GUI — custom controls coming soon."
-    cpSub.TextSize = 11
-    cpSub.TextWrapped = true
-    cpSub.TextColor3 = t.TextSecondary
-    cpSub.ZIndex = 21
+    local cpRgb = Instance.new("TextLabel")
+    cpRgb.Parent = cpCard
+    cpRgb.BackgroundTransparency = 1
+    cpRgb.Position = UDim2.new(0, 14, 0, 94)
+    cpRgb.Size = UDim2.new(0, 92, 0, 18)
+    cpRgb.Font = Enum.Font.GothamMedium
+    cpRgb.Text = "RGB 78, 218, 255"
+    cpRgb.TextSize = 9
+    cpRgb.TextColor3 = t.TextSecondary
+    cpRgb.TextXAlignment = Enum.TextXAlignment.Center
+    cpRgb.ZIndex = 21
+
+    local cpControls = Instance.new("Frame")
+    cpControls.Parent = cpCard
+    cpControls.Position = UDim2.new(0, 120, 0, 12)
+    cpControls.Size = UDim2.new(1, -134, 0, 104)
+    cpControls.BackgroundTransparency = 1
+    cpControls.ZIndex = 21
+
+    local cpSection = Instance.new("TextLabel")
+    cpSection.Parent = cpCard
+    cpSection.BackgroundTransparency = 1
+    cpSection.Position = UDim2.new(0, 14, 0, 124)
+    cpSection.Size = UDim2.new(1, -28, 0, 20)
+    cpSection.Font = Enum.Font.GothamBold
+    cpSection.Text = "16 COMMON COLOURS"
+    cpSection.TextSize = 11
+    cpSection.TextColor3 = t.TextPrimary
+    cpSection.TextXAlignment = Enum.TextXAlignment.Left
+    cpSection.ZIndex = 21
+
+    local cpGrid = Instance.new("Frame")
+    cpGrid.Parent = cpCard
+    cpGrid.Position = UDim2.new(0, 14, 0, 150)
+    cpGrid.Size = UDim2.new(1, -28, 0, 158)
+    cpGrid.BackgroundTransparency = 1
+    cpGrid.ZIndex = 21
+
+    local cpGridLayout = Instance.new("UIGridLayout")
+    cpGridLayout.Parent = cpGrid
+    cpGridLayout.CellSize = UDim2.new(0.25, -6, 0, 34)
+    cpGridLayout.CellPadding = UDim2.new(0, 8, 0, 7)
+    cpGridLayout.SortOrder = Enum.SortOrder.LayoutOrder
+
+    local cpColors = {
+        {"Red", Color3.fromRGB(239, 68, 68)},
+        {"Orange", Color3.fromRGB(249, 115, 22)},
+        {"Yellow", Color3.fromRGB(250, 204, 21)},
+        {"Lime", Color3.fromRGB(163, 230, 53)},
+        {"Green", Color3.fromRGB(34, 197, 94)},
+        {"Teal", Color3.fromRGB(20, 184, 166)},
+        {"Cyan", Color3.fromRGB(34, 211, 238)},
+        {"Sky", Color3.fromRGB(56, 189, 248)},
+        {"Blue", Color3.fromRGB(59, 130, 246)},
+        {"Indigo", Color3.fromRGB(99, 102, 241)},
+        {"Purple", Color3.fromRGB(168, 85, 247)},
+        {"Magenta", Color3.fromRGB(217, 70, 239)},
+        {"Pink", Color3.fromRGB(236, 72, 153)},
+        {"Brown", Color3.fromRGB(146, 92, 62)},
+        {"White", Color3.fromRGB(245, 245, 245)},
+        {"Black", Color3.fromRGB(28, 32, 42)},
+    }
+
+    local cpContrastValue = 0.72
+    local cpVisibilityValue = 0.55
+    local cpSliderRefs = {}
+
+    local function applyEspPalette()
+        cpPreview.BackgroundColor3 = State.espColor
+        cpRgb.Text = string.format(
+            "RGB %d, %d, %d",
+            math.floor(State.espColor.R * 255 + 0.5),
+            math.floor(State.espColor.G * 255 + 0.5),
+            math.floor(State.espColor.B * 255 + 0.5)
+        )
+        local edge = math.floor(cpContrastValue * 255 + 0.5)
+        local edgeColor = Color3.fromRGB(edge, edge, edge)
+        for _, entry in pairs(State.espEntries) do
+            if entry.Highlight then
+                entry.Highlight.FillColor = State.espColor
+                entry.Highlight.OutlineColor = edgeColor
+                entry.Highlight.FillTransparency = 1 - (cpVisibilityValue * 0.82)
+                entry.Highlight.OutlineTransparency = 1 - (cpVisibilityValue * 0.95)
+            end
+            if entry.Label then
+                local stroke = entry.Label:FindFirstChildOfClass("UIStroke")
+                if stroke then stroke.Color = State.espColor end
+            end
+        end
+        Fn.saveConfig()
+    end
+
+    local function makePaletteSlider(name, y, initialValue, description, callback)
+        local holder = Instance.new("Frame")
+        holder.Parent = cpControls
+        holder.Position = UDim2.new(0, 0, 0, y)
+        holder.Size = UDim2.new(1, 0, 0, 48)
+        holder.BackgroundTransparency = 1
+        holder.ZIndex = 22
+
+        local title = Instance.new("TextLabel")
+        title.Parent = holder
+        title.BackgroundTransparency = 1
+        title.Position = UDim2.new(0, 0, 0, 0)
+        title.Size = UDim2.new(1, -42, 0, 17)
+        title.Font = Enum.Font.GothamSemibold
+        title.Text = name
+        title.TextSize = 10
+        title.TextColor3 = t.TextPrimary
+        title.TextXAlignment = Enum.TextXAlignment.Left
+        title.ZIndex = 23
+
+        local valueLabel = Instance.new("TextLabel")
+        valueLabel.Parent = holder
+        valueLabel.BackgroundTransparency = 1
+        valueLabel.AnchorPoint = Vector2.new(1, 0)
+        valueLabel.Position = UDim2.new(1, 0, 0, 0)
+        valueLabel.Size = UDim2.new(0, 38, 0, 17)
+        valueLabel.Font = Enum.Font.GothamMedium
+        valueLabel.Text = tostring(math.floor(initialValue * 100 + 0.5)) .. "%"
+        valueLabel.TextSize = 9
+        valueLabel.TextColor3 = t.TextSecondary
+        valueLabel.TextXAlignment = Enum.TextXAlignment.Right
+        valueLabel.ZIndex = 23
+
+        local track = Instance.new("TextButton")
+        track.Parent = holder
+        track.Position = UDim2.new(0, 0, 0, 25)
+        track.Size = UDim2.new(1, 0, 0, 8)
+        track.BackgroundColor3 = t.InputBg
+        track.BorderSizePixel = 0
+        track.Text = ""
+        track.AutoButtonColor = false
+        track.ZIndex = 23
+        Fn.addCorner(track, "pill")
+
+        local fill = Instance.new("Frame")
+        fill.Parent = track
+        fill.Size = UDim2.new(initialValue, 0, 1, 0)
+        fill.BackgroundColor3 = t.AccentPrimary
+        fill.BorderSizePixel = 0
+        fill.ZIndex = 24
+        Fn.addCorner(fill, "pill")
+
+        local knob = Instance.new("Frame")
+        knob.Parent = track
+        knob.AnchorPoint = Vector2.new(0.5, 0.5)
+        knob.Position = UDim2.new(initialValue, 0, 0.5, 0)
+        knob.Size = UDim2.new(0, 13, 0, 13)
+        knob.BackgroundColor3 = t.TextPrimary
+        knob.BorderSizePixel = 0
+        knob.ZIndex = 25
+        Fn.addCorner(knob, "pill")
+        Fn.addStroke(knob, t.AccentPrimary, 0.15, 1.2)
+
+        local current = initialValue
+        local function setValue(v)
+            current = math.clamp(v, 0, 1)
+            fill.Size = UDim2.new(current, 0, 1, 0)
+            knob.Position = UDim2.new(current, 0, 0.5, 0)
+            valueLabel.Text = tostring(math.floor(current * 100 + 0.5)) .. "%"
+            callback(current)
+        end
+        local function setFromInput(input)
+            local x = math.clamp(
+                (input.Position.X - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1),
+                0, 1
+            )
+            setValue(x)
+        end
+        track.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+                State.sliderDragging = true
+                setFromInput(input)
+            end
+        end)
+        track.InputEnded:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+                State.sliderDragging = false
+            end
+        end)
+        Fn.track(Services.UserInputService.InputChanged:Connect(function(input)
+            if State.sliderDragging and (
+                input.UserInputType == Enum.UserInputType.MouseMovement
+                or input.UserInputType == Enum.UserInputType.Touch
+            ) then
+                setFromInput(input)
+            end
+        end))
+        table.insert(cpSliderRefs, {Title = title, Value = valueLabel, Track = track, Fill = fill, Knob = knob})
+        return setValue
+    end
+
+    makePaletteSlider("Contrast · light / dark", 0, cpContrastValue, "Contrast", function(v)
+        cpContrastValue = v
+        applyEspPalette()
+    end)
+    makePaletteSlider("Visibility", 54, cpVisibilityValue, "Visibility", function(v)
+        cpVisibilityValue = v
+        applyEspPalette()
+    end)
+
+    for index, item in ipairs(cpColors) do
+        local swatch = Instance.new("TextButton")
+        swatch.Name = item[1] .. "Swatch"
+        swatch.Parent = cpGrid
+        swatch.LayoutOrder = index
+        swatch.BackgroundColor3 = item[2]
+        swatch.BorderSizePixel = 0
+        swatch.Text = item[1]
+        swatch.Font = Enum.Font.GothamSemibold
+        swatch.TextSize = 9
+        swatch.TextColor3 = (index == 3 or index == 4 or index == 15) and Color3.fromRGB(35, 35, 40) or Color3.fromRGB(255, 255, 255)
+        swatch.AutoButtonColor = false
+        swatch.ZIndex = 22
+        Fn.addCorner(swatch, 8)
+        local swatchStroke = Fn.addStroke(swatch, t.BorderLight, 0.72, 1)
+        swatch.MouseButton1Click:Connect(function()
+            State.espColor = item[2]
+            applyEspPalette()
+            for _, entry in pairs(State.espEntries) do
+                if entry.Highlight then entry.Highlight.FillColor = State.espColor end
+            end
+        end)
+        Fn.onThemeApply(function(nt, info)
+            Services.TweenService:Create(swatchStroke, info, {Color = nt.BorderLight}):Play()
+        end)
+    end
 
     Fn.onThemeApply(function(nt, info)
-        Services.TweenService:Create(cpCard, info, { BackgroundColor3 = nt.CardBg, BackgroundTransparency = nt.CardTrans }):Play()
-        Services.TweenService:Create(cpStroke, info, { Color = nt.CardStroke, Transparency = nt.StrokeTrans }):Play()
-        Services.TweenService:Create(cpTitle, info, { TextColor3 = nt.TextPrimary }):Play()
-        Services.TweenService:Create(cpSub, info, { TextColor3 = nt.TextSecondary }):Play()
+        Services.TweenService:Create(cpCard, info, {BackgroundColor3 = nt.CardBg, BackgroundTransparency = nt.CardTrans}):Play()
+        Services.TweenService:Create(cpStroke, info, {Color = nt.CardStroke, Transparency = nt.StrokeTrans}):Play()
+        Services.TweenService:Create(cpSection, info, {TextColor3 = nt.TextPrimary}):Play()
+        Services.TweenService:Create(cpRgb, info, {TextColor3 = nt.TextSecondary}):Play()
+        for _, slider in ipairs(cpSliderRefs) do
+            Services.TweenService:Create(slider.Title, info, {TextColor3 = nt.TextPrimary}):Play()
+            Services.TweenService:Create(slider.Value, info, {TextColor3 = nt.TextSecondary}):Play()
+            Services.TweenService:Create(slider.Track, info, {BackgroundColor3 = nt.InputBg}):Play()
+            Services.TweenService:Create(slider.Fill, info, {BackgroundColor3 = nt.AccentPrimary}):Play()
+            Services.TweenService:Create(slider.Knob, info, {BackgroundColor3 = nt.TextPrimary}):Play()
+        end
     end)
 
     Fn.openColorPalette = function()
-        cpSwatch.BackgroundColor3 = State.espColor
+        applyEspPalette()
         showCpWin()
     end
 
@@ -3808,6 +4034,7 @@ scope(function()
     searchBox.PlaceholderColor3 = t.TextSecondary
     searchBox.Text = ""
     searchBox.TextSize = 12
+    searchBox.TextXAlignment = Enum.TextXAlignment.Left
     searchBox.TextColor3 = t.TextPrimary
     searchBox.TextXAlignment = Enum.TextXAlignment.Left
     searchBox.ClearTextOnFocus = false
@@ -4993,6 +5220,7 @@ scope(function()
         scaleBox.Font = Enum.Font.GothamBold
         scaleBox.Text = string.format("%.2fx", State.currentBaseScale)
         scaleBox.TextSize = 13
+        scaleBox.TextXAlignment = Enum.TextXAlignment.Left
         scaleBox.TextColor3 = Color3.fromRGB(255, 255, 255)
         scaleBox.ClearTextOnFocus = true
         scaleBox.ZIndex = 6
