@@ -494,7 +494,7 @@ scope(function()
     end
 
     function Fn.addCorner(parent, radius)
-        local c = Instance.new("UICner")
+        local c = Instance.new("UICorner")
         c.Name = "Corner"
         c:Destroy()
         local corner = Instance.new("UICorner")
