@@ -402,6 +402,7 @@ local State = {
     maximized         = false,
     bottomBarDragging = false,
     currentTab        = nil,
+    playerSubTabsOpen = false,
     dropdownOpen      = false,
     dropAnimToken     = 0,
     busyState         = false,
@@ -429,9 +430,9 @@ local State = {
     viewRandomToken   = 0,
     targetEspEnabled  = false,
     espAllEnabled     = false,
-    espTeamEnabled    = true,
-    espDistanceEnabled= true,
-    espHealthEnabled  = true,
+    espTeamEnabled    = false,
+    espDistanceEnabled= false,
+    espHealthEnabled  = false,
     espColor          = Color3.fromRGB(78, 218, 255),
     loopFlingAll      = false,
     loopFlingAllToken = 0,
@@ -494,9 +495,12 @@ scope(function()
 
     function Fn.addCorner(parent, radius)
         local c = Instance.new("UICorner")
-        c.CornerRadius = (radius == "pill") and UDim.new(1, 0) or UDim.new(0, radius)
-        c.Parent = parent
-        return c
+        c.Name = "Corner"
+        c:Destroy()
+        local corner = Instance.new("UICorner")
+        corner.CornerRadius = (radius == "pill") and UDim.new(1, 0) or UDim.new(0, radius)
+        corner.Parent = parent
+        return corner
     end
 
     function Fn.addStroke(parent, color, transparency, thickness)
@@ -598,6 +602,173 @@ scope(function()
         State.loopFlingAllToken = State.loopFlingAllToken + 1
     end
 
+    local oldFpdh = workspace.FallenPartsDestroyHeight
+    local oldPos = nil
+
+    function Fn.flingPlayer(targetPlayer, silentSit)
+        local lp = Services.Players.LocalPlayer
+        local char = lp and lp.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local root = hum and hum.RootPart
+
+        local tChar = targetPlayer and targetPlayer.Character
+        if not lp or not char or not hum or not root or not tChar or targetPlayer == lp then
+            return false
+        end
+
+        local tHum = tChar:FindFirstChildOfClass("Humanoid")
+        local tRoot = tHum and tHum.RootPart
+        local tHead = tChar:FindFirstChild("Head")
+        local accessory = tChar:FindFirstChildOfClass("Accessory")
+        local handle = accessory and accessory:FindFirstChild("Handle")
+
+        if root.Velocity.Magnitude < 50 then
+            oldPos = root.CFrame
+        end
+        if tHum and tHum.Sit and not silentSit then
+            Fn.notify("Error Occurred", "Target is sitting", "AccentRed", 2.5)
+            return false
+        end
+
+        local cam = workspace.CurrentCamera
+        if cam then
+            if tHead then
+                cam.CameraSubject = tHead
+            elseif handle then
+                cam.CameraSubject = handle
+            elseif tHum and tRoot then
+                cam.CameraSubject = tHum
+            end
+        end
+
+        if not tChar:FindFirstChildWhichIsA("BasePart") then
+            return false
+        end
+
+        local function fPos(basePart, pos, ang)
+            local cf = CFrame.new(basePart.Position) * pos * ang
+            root.CFrame = cf
+            char:PivotTo(cf)
+            root.Velocity = Vector3.new(9e7, 9e7 * 10, 9e7)
+            root.RotVelocity = Vector3.new(9e8, 9e8, 9e8)
+        end
+
+        local function sfBasePart(basePart)
+            local timeToWait = 2
+            local startTime = tick()
+            local angle = 0
+
+            repeat
+                if root and tHum then
+                    if basePart.Velocity.Magnitude < 50 then
+                        angle = angle + 100
+                        local velOffset = tHum.MoveDirection * (basePart.Velocity.Magnitude / 1.25)
+
+                        fPos(basePart, CFrame.new(0, 1.5, 0) + velOffset, CFrame.Angles(math.rad(angle), 0, 0))
+                        task.wait()
+                        fPos(basePart, CFrame.new(0, -1.5, 0) + velOffset, CFrame.Angles(math.rad(angle), 0, 0))
+                        task.wait()
+                        fPos(basePart, CFrame.new(2.25, 1.5, -2.25) + velOffset, CFrame.Angles(math.rad(angle), 0, 0))
+                        task.wait()
+                        fPos(basePart, CFrame.new(-2.25, -1.5, 2.25) + velOffset, CFrame.Angles(math.rad(angle), 0, 0))
+                        task.wait()
+                        fPos(basePart, CFrame.new(0, 1.5, 0) + tHum.MoveDirection, CFrame.Angles(math.rad(angle), 0, 0))
+                        task.wait()
+                        fPos(basePart, CFrame.new(0, -1.5, 0) + tHum.MoveDirection, CFrame.Angles(math.rad(angle), 0, 0))
+                        task.wait()
+                    else
+                        local spd = tHum.WalkSpeed
+                        local tVel = tRoot and (tRoot.Velocity.Magnitude / 1.25) or 0
+
+                        fPos(basePart, CFrame.new(0, 1.5, spd), CFrame.Angles(math.rad(90), 0, 0))
+                        task.wait()
+                        fPos(basePart, CFrame.new(0, -1.5, -spd), CFrame.Angles(0, 0, 0))
+                        task.wait()
+                        fPos(basePart, CFrame.new(0, 1.5, spd), CFrame.Angles(math.rad(90), 0, 0))
+                        task.wait()
+                        fPos(basePart, CFrame.new(0, 1.5, tVel), CFrame.Angles(math.rad(90), 0, 0))
+                        task.wait()
+                        fPos(basePart, CFrame.new(0, -1.5, -tVel), CFrame.Angles(0, 0, 0))
+                        task.wait()
+                        fPos(basePart, CFrame.new(0, 1.5, tVel), CFrame.Angles(math.rad(90), 0, 0))
+                        task.wait()
+                        fPos(basePart, CFrame.new(0, -1.5, 0), CFrame.Angles(math.rad(90), 0, 0))
+                        task.wait()
+                        fPos(basePart, CFrame.new(0, -1.5, 0), CFrame.Angles(0, 0, 0))
+                        task.wait()
+                        fPos(basePart, CFrame.new(0, -1.5, 0), CFrame.Angles(math.rad(-90), 0, 0))
+                        task.wait()
+                        fPos(basePart, CFrame.new(0, -1.5, 0), CFrame.Angles(0, 0, 0))
+                        task.wait()
+                    end
+                else
+                    break
+                end
+            until basePart.Velocity.Magnitude > 500
+                or basePart.Parent ~= tChar
+                or targetPlayer.Parent ~= Services.Players
+                or tChar.Parent == nil
+                or tHum.Sit
+                or hum.Health <= 0
+                or tick() > startTime + timeToWait
+        end
+
+        workspace.FallenPartsDestroyHeight = 0 / 0
+
+        local bv = Instance.new("BodyVelocity")
+        bv.Name = "EpixVel"
+        bv.Velocity = Vector3.new(9e8, 9e8, 9e8)
+        bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+        bv.Parent = root
+
+        hum:SetStateEnabled(Enum.HumanoidStateType.Seated, false)
+
+        if tRoot and tHead then
+            if (tRoot.Position - tHead.Position).Magnitude > 5 then
+                sfBasePart(tHead)
+            else
+                sfBasePart(tRoot)
+            end
+        elseif tRoot then
+            sfBasePart(tRoot)
+        elseif tHead then
+            sfBasePart(tHead)
+        elseif handle then
+            sfBasePart(handle)
+        else
+            bv:Destroy()
+            hum:SetStateEnabled(Enum.HumanoidStateType.Seated, true)
+            if cam then cam.CameraSubject = hum end
+            workspace.FallenPartsDestroyHeight = oldFpdh
+            Fn.notify("Error Occurred", "Target is missing everything", "AccentRed", 2.5)
+            return false
+        end
+
+        bv:Destroy()
+        hum:SetStateEnabled(Enum.HumanoidStateType.Seated, true)
+        if cam then cam.CameraSubject = hum end
+
+        if oldPos then
+            local restoreCF = oldPos * CFrame.new(0, 0.5, 0)
+            local guard = 0
+            repeat
+                root.CFrame = restoreCF
+                char:PivotTo(restoreCF)
+                hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+                for _, part in ipairs(char:GetChildren()) do
+                    if part:IsA("BasePart") then
+                        part.Velocity, part.RotVelocity = Vector3.zero, Vector3.zero
+                    end
+                end
+                guard = guard + 1
+                task.wait()
+            until (root.Position - oldPos.Position).Magnitude < 25 or guard > 40
+        end
+
+        workspace.FallenPartsDestroyHeight = oldFpdh
+        return true
+    end
+
     local function destroyEspEntry(entry)
         if not entry then return end
         if entry.Highlight and entry.Highlight.Parent then
@@ -638,7 +809,7 @@ scope(function()
             bb = Instance.new("BillboardGui")
             bb.Name = "BroaESPTag_" .. tostring(plr.UserId)
             bb.Adornee = head
-            bb.Size = UDim2.new(0, 190, 0, 34)
+            bb.Size = UDim2.new(0, 220, 0, 34)
             bb.StudsOffset = Vector3.new(0, 2.6, 0)
             bb.AlwaysOnTop = true
             bb.Parent = Services.CoreGui
@@ -781,14 +952,14 @@ scope(function()
                     if State.espHealthEnabled then
                         local hum = plr.Character:FindFirstChildOfClass("Humanoid")
                         if hum then
-                            table.insert(parts, string.format("%d HP", math.floor(hum.Health + 0.5)))
+                            table.insert(parts, string.format("%d/%d", math.floor(hum.Health + 0.5), math.floor(hum.MaxHealth + 0.5)))
                         end
                     end
                     if State.espDistanceEnabled and myRoot then
                         local tRoot = Fn.getRoot(plr)
                         if tRoot then
                             local dist = math.floor((tRoot.Position - myRoot.Position).Magnitude + 0.5)
-                            table.insert(parts, tostring(dist) .. "m")
+                            table.insert(parts, tostring(dist) .. " studs")
                         end
                     end
                     entry.Label.Text = table.concat(parts, " | ")
@@ -1962,11 +2133,12 @@ end)
 -- 9) DYNAMIC NESTED TAB SYSTEM
 -- ============================================
 scope(function()
-    function Fn.createTab(name, iconStyle, depth)
+    function Fn.createTab(name, iconStyle, depth, order, expandable)
         local t = State.activeTheme
         local indent = (depth or 0) * 12
 
         local btn = Instance.new("TextButton")
+        btn.LayoutOrder = order or (#State.allTabs + 1)
         btn.Parent = UI.TabScroll
         btn.Size = UDim2.new(1, -indent, 0, (depth and depth > 0) and 32 or 36)
         btn.BackgroundColor3 = t.AccentPrimary
@@ -2086,7 +2258,7 @@ scope(function()
         lbl.Parent = btn
         lbl.BackgroundTransparency = 1
         lbl.Position = UDim2.new(0, 28, 0, 0)
-        lbl.Size = UDim2.new(1, -32, 1, 0)
+        lbl.Size = UDim2.new(1, expandable and -52 or -32, 1, 0)
         lbl.Font = Enum.Font.GothamMedium
         lbl.Text = name
         lbl.TextSize = (depth and depth > 0) and 11.5 or 13
@@ -2095,6 +2267,24 @@ scope(function()
         lbl.TextTruncate = Enum.TextTruncate.AtEnd
         lbl.ZIndex = 5
         lbl.Active = false
+
+        local arrowBtn = nil
+        if expandable then
+            arrowBtn = Instance.new("TextButton")
+            arrowBtn.Name = "ExpandArrow"
+            arrowBtn.Parent = btn
+            arrowBtn.AnchorPoint = Vector2.new(1, 0.5)
+            arrowBtn.Position = UDim2.new(1, -6, 0.5, 0)
+            arrowBtn.Size = UDim2.new(0, 20, 0, 20)
+            arrowBtn.BackgroundTransparency = 1
+            arrowBtn.BorderSizePixel = 0
+            arrowBtn.Font = Enum.Font.GothamBold
+            arrowBtn.Text = State.playerSubTabsOpen and "v" or ">"
+            arrowBtn.TextSize = 11
+            arrowBtn.TextColor3 = t.TextSecondary
+            arrowBtn.AutoButtonColor = false
+            arrowBtn.ZIndex = 6
+        end
 
         local content = Instance.new("Frame")
         content.Parent = UI.ContentHolder
@@ -2105,7 +2295,7 @@ scope(function()
         content.ZIndex = 3
         content.Active = false
 
-        local tab = { Tab = btn, Text = lbl, Content = content, Name = name }
+        local tab = { Tab = btn, Text = lbl, Content = content, Name = name, Arrow = arrowBtn }
 
         local function styleState(selected)
             local col = selected and Color3.fromRGB(255, 255, 255) or State.activeTheme.TextSecondary
@@ -2117,6 +2307,9 @@ scope(function()
                 TextColor3 = col,
                 Position = UDim2.new(0, selected and 30 or 28, 0, 0),
             }):Play()
+            if arrowBtn then
+                Services.TweenService:Create(arrowBtn, TweenInfo.new(0.20), { TextColor3 = col }):Play()
+            end
             for _, part in ipairs(iconParts) do
                 Services.TweenService:Create(part, TweenInfo.new(0.20), { BackgroundColor3 = col }):Play()
             end
@@ -2167,12 +2360,35 @@ scope(function()
         return tab
     end
 
-    UI.MainTab            = Fn.createTab("Main", "dot", 0)
-    UI.PlayerTab          = Fn.createTab("Player", "player", 0)
-    UI.PlayerAllTab       = Fn.createTab("Player (All)", "dot", 1)
-    UI.FunctionSettingsTab= Fn.createTab("Function Settings", "dot", 2)
-    UI.SettingsTab        = Fn.createTab("Settings", "ring", 0)
-    UI.Tab3D              = Fn.createTab("3D", "cube", 0)
+    UI.MainTab            = Fn.createTab("Main", "dot", 0, 1, false)
+    UI.PlayerTab          = Fn.createTab("Player", "player", 0, 2, true)
+    UI.PlayerAllTab       = Fn.createTab("Player (All)", "dot", 1, 3, false)
+    UI.FunctionSettingsTab= Fn.createTab("Function Settings", "dot", 2, 4, false)
+    UI.SettingsTab        = Fn.createTab("Settings", "ring", 0, 5, false)
+    UI.Tab3D              = Fn.createTab("3D", "cube", 0, 6, false)
+
+    local function setPlayerSubTabsOpen(open)
+        State.playerSubTabsOpen = open
+        UI.PlayerAllTab.Tab.Visible = open
+        UI.FunctionSettingsTab.Tab.Visible = open
+        if UI.PlayerTab.Arrow then
+            UI.PlayerTab.Arrow.Text = open and "v" or ">"
+            Services.TweenService:Create(UI.PlayerTab.Arrow, TweenInfo.new(0.18), {
+                Rotation = open and 0 or -90,
+            }):Play()
+        end
+        if not open and (State.currentTab == UI.PlayerAllTab or State.currentTab == UI.FunctionSettingsTab) then
+            UI.PlayerTab.Select()
+        end
+    end
+
+    if UI.PlayerTab.Arrow then
+        UI.PlayerTab.Arrow.MouseButton1Click:Connect(function()
+            setPlayerSubTabsOpen(not State.playerSubTabsOpen)
+        end)
+    end
+    setPlayerSubTabsOpen(State.playerSubTabsOpen)
+
     UI.MainTab.Select()
 end)
 
@@ -2576,7 +2792,7 @@ scope(function()
                 Services.TweenService:Create(vObj, TweenInfo.new(0.14), { TextColor3 = Fn.getLinkBlue() }):Play()
             end)
             vObj.MouseButton1Click:Connect(function()
-                Fn.copyToClipboard(valueText)
+                Fn.copyToClipboard(vObj.Text)
                 Fn.notify("Text Copied!", nil, "AccentCyan", 2.0)
             end)
         end
@@ -3010,10 +3226,10 @@ scope(function()
         return wrap, body, hTitle, show, hide
     end
 
-    -- 1) COLOR PALETTE GUI (Placeholder)
+    -- 1) COLOR PALETTE GUI
     local cpWin, cpBody, _, showCpWin = makePopupWindow(
         "ColorPaletteGui",
-        UDim2.new(0, 320, 0, 210),
+        UDim2.new(0, 410, 0, 326),
         UDim2.new(0.68, 0, 0.58, 0),
         "Color Palette",
         19,
@@ -3032,49 +3248,275 @@ scope(function()
     Fn.addSheen(cpCard, Cfg.SHEEN_CARD)
     local cpStroke = Fn.addStroke(cpCard, t.CardStroke, t.StrokeTrans, 1.3)
 
-    local cpSwatch = Instance.new("Frame")
-    cpSwatch.Parent = cpCard
-    cpSwatch.AnchorPoint = Vector2.new(0.5, 0)
-    cpSwatch.Position = UDim2.new(0.5, 0, 0, 16)
-    cpSwatch.Size = UDim2.new(0, 56, 0, 56)
-    cpSwatch.BackgroundColor3 = State.espColor
-    cpSwatch.BorderSizePixel = 0
-    cpSwatch.ZIndex = 21
-    Fn.addCorner(cpSwatch, "pill")
-    Fn.addStroke(cpSwatch, Color3.fromRGB(255, 255, 255), 0.2, 2)
+    local cpPreview = Instance.new("Frame")
+    cpPreview.Parent = cpCard
+    cpPreview.Position = UDim2.new(0, 14, 0, 14)
+    cpPreview.Size = UDim2.new(0, 92, 0, 76)
+    cpPreview.BackgroundColor3 = State.espColor
+    cpPreview.BorderSizePixel = 0
+    cpPreview.ZIndex = 21
+    Fn.addCorner(cpPreview, 12)
+    local cpPreviewStroke = Fn.addStroke(cpPreview, Color3.fromRGB(255, 255, 255), 0.18, 2)
 
-    local cpTitle = Instance.new("TextLabel")
-    cpTitle.Parent = cpCard
-    cpTitle.BackgroundTransparency = 1
-    cpTitle.Position = UDim2.new(0, 16, 0, 80)
-    cpTitle.Size = UDim2.new(1, -32, 0, 22)
-    cpTitle.Font = Enum.Font.GothamBold
-    cpTitle.Text = "ESP Color Palette"
-    cpTitle.TextSize = 14
-    cpTitle.TextColor3 = t.TextPrimary
-    cpTitle.ZIndex = 21
+    local cpPreviewTitle = Instance.new("TextLabel")
+    cpPreviewTitle.Parent = cpPreview
+    cpPreviewTitle.BackgroundTransparency = 1
+    cpPreviewTitle.Position = UDim2.new(0, 4, 1, -22)
+    cpPreviewTitle.Size = UDim2.new(1, -8, 0, 16)
+    cpPreviewTitle.Font = Enum.Font.GothamBold
+    cpPreviewTitle.Text = "PREVIEW"
+    cpPreviewTitle.TextSize = 9
+    cpPreviewTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+    cpPreviewTitle.TextStrokeTransparency = 0.45
+    cpPreviewTitle.ZIndex = 22
 
-    local cpSub = Instance.new("TextLabel")
-    cpSub.Parent = cpCard
-    cpSub.BackgroundTransparency = 1
-    cpSub.Position = UDim2.new(0, 16, 0, 104)
-    cpSub.Size = UDim2.new(1, -32, 0, 32)
-    cpSub.Font = Enum.Font.Gotham
-    cpSub.Text = "Placeholder GUI — custom controls coming soon."
-    cpSub.TextSize = 11
-    cpSub.TextWrapped = true
-    cpSub.TextColor3 = t.TextSecondary
-    cpSub.ZIndex = 21
+    local cpRgb = Instance.new("TextLabel")
+    cpRgb.Parent = cpCard
+    cpRgb.BackgroundTransparency = 1
+    cpRgb.Position = UDim2.new(0, 14, 0, 94)
+    cpRgb.Size = UDim2.new(0, 92, 0, 18)
+    cpRgb.Font = Enum.Font.GothamMedium
+    cpRgb.Text = "RGB 78, 218, 255"
+    cpRgb.TextSize = 9
+    cpRgb.TextColor3 = t.TextSecondary
+    cpRgb.TextXAlignment = Enum.TextXAlignment.Center
+    cpRgb.ZIndex = 21
+
+    local cpControls = Instance.new("Frame")
+    cpControls.Parent = cpCard
+    cpControls.Position = UDim2.new(0, 120, 0, 12)
+    cpControls.Size = UDim2.new(1, -134, 0, 104)
+    cpControls.BackgroundTransparency = 1
+    cpControls.ZIndex = 21
+
+    local cpSection = Instance.new("TextLabel")
+    cpSection.Parent = cpCard
+    cpSection.BackgroundTransparency = 1
+    cpSection.Position = UDim2.new(0, 14, 0, 124)
+    cpSection.Size = UDim2.new(1, -28, 0, 20)
+    cpSection.Font = Enum.Font.GothamBold
+    cpSection.Text = "16 COMMON COLOURS"
+    cpSection.TextSize = 11
+    cpSection.TextColor3 = t.TextPrimary
+    cpSection.TextXAlignment = Enum.TextXAlignment.Left
+    cpSection.ZIndex = 21
+
+    local cpGrid = Instance.new("Frame")
+    cpGrid.Parent = cpCard
+    cpGrid.Position = UDim2.new(0, 14, 0, 150)
+    cpGrid.Size = UDim2.new(1, -28, 0, 158)
+    cpGrid.BackgroundTransparency = 1
+    cpGrid.ZIndex = 21
+
+    local cpGridLayout = Instance.new("UIGridLayout")
+    cpGridLayout.Parent = cpGrid
+    cpGridLayout.CellSize = UDim2.new(0.25, -6, 0, 34)
+    cpGridLayout.CellPadding = UDim2.new(0, 8, 0, 7)
+    cpGridLayout.SortOrder = Enum.SortOrder.LayoutOrder
+
+    local cpColors = {
+        {"Red", Color3.fromRGB(239, 68, 68)},
+        {"Orange", Color3.fromRGB(249, 115, 22)},
+        {"Yellow", Color3.fromRGB(250, 204, 21)},
+        {"Lime", Color3.fromRGB(163, 230, 53)},
+        {"Green", Color3.fromRGB(34, 197, 94)},
+        {"Teal", Color3.fromRGB(20, 184, 166)},
+        {"Cyan", Color3.fromRGB(34, 211, 238)},
+        {"Sky", Color3.fromRGB(56, 189, 248)},
+        {"Blue", Color3.fromRGB(59, 130, 246)},
+        {"Indigo", Color3.fromRGB(99, 102, 241)},
+        {"Purple", Color3.fromRGB(168, 85, 247)},
+        {"Magenta", Color3.fromRGB(217, 70, 239)},
+        {"Pink", Color3.fromRGB(236, 72, 153)},
+        {"Brown", Color3.fromRGB(146, 92, 62)},
+        {"White", Color3.fromRGB(245, 245, 245)},
+        {"Black", Color3.fromRGB(28, 32, 42)},
+    }
+
+    local cpContrastValue = 0.72
+    local cpVisibilityValue = 0.55
+    local cpSliderRefs = {}
+
+    local function applyEspPalette()
+        cpPreview.BackgroundColor3 = State.espColor
+        cpRgb.Text = string.format(
+            "RGB %d, %d, %d",
+            math.floor(State.espColor.R * 255 + 0.5),
+            math.floor(State.espColor.G * 255 + 0.5),
+            math.floor(State.espColor.B * 255 + 0.5)
+        )
+        local edge = math.floor(cpContrastValue * 255 + 0.5)
+        local edgeColor = Color3.fromRGB(edge, edge, edge)
+        for _, entry in pairs(State.espEntries) do
+            if entry.Highlight then
+                entry.Highlight.FillColor = State.espColor
+                entry.Highlight.OutlineColor = edgeColor
+                entry.Highlight.FillTransparency = 1 - (cpVisibilityValue * 0.82)
+                entry.Highlight.OutlineTransparency = 1 - (cpVisibilityValue * 0.95)
+            end
+            if entry.Label then
+                local stroke = entry.Label:FindFirstChildOfClass("UIStroke")
+                if stroke then stroke.Color = State.espColor end
+            end
+        end
+        Fn.saveConfig()
+    end
+
+    local function makePaletteSlider(name, y, initialValue, description, callback)
+        local holder = Instance.new("Frame")
+        holder.Parent = cpControls
+        holder.Position = UDim2.new(0, 0, 0, y)
+        holder.Size = UDim2.new(1, 0, 0, 48)
+        holder.BackgroundTransparency = 1
+        holder.ZIndex = 22
+
+        local title = Instance.new("TextLabel")
+        title.Parent = holder
+        title.BackgroundTransparency = 1
+        title.Position = UDim2.new(0, 0, 0, 0)
+        title.Size = UDim2.new(1, -42, 0, 17)
+        title.Font = Enum.Font.GothamSemibold
+        title.Text = name
+        title.TextSize = 10
+        title.TextColor3 = t.TextPrimary
+        title.TextXAlignment = Enum.TextXAlignment.Left
+        title.ZIndex = 23
+
+        local valueLabel = Instance.new("TextLabel")
+        valueLabel.Parent = holder
+        valueLabel.BackgroundTransparency = 1
+        valueLabel.AnchorPoint = Vector2.new(1, 0)
+        valueLabel.Position = UDim2.new(1, 0, 0, 0)
+        valueLabel.Size = UDim2.new(0, 38, 0, 17)
+        valueLabel.Font = Enum.Font.GothamMedium
+        valueLabel.Text = tostring(math.floor(initialValue * 100 + 0.5)) .. "%"
+        valueLabel.TextSize = 9
+        valueLabel.TextColor3 = t.TextSecondary
+        valueLabel.TextXAlignment = Enum.TextXAlignment.Right
+        valueLabel.ZIndex = 23
+
+        local track = Instance.new("TextButton")
+        track.Parent = holder
+        track.Position = UDim2.new(0, 0, 0, 25)
+        track.Size = UDim2.new(1, 0, 0, 8)
+        track.BackgroundColor3 = t.InputBg
+        track.BorderSizePixel = 0
+        track.Text = ""
+        track.AutoButtonColor = false
+        track.ZIndex = 23
+        Fn.addCorner(track, "pill")
+
+        local fill = Instance.new("Frame")
+        fill.Parent = track
+        fill.Size = UDim2.new(initialValue, 0, 1, 0)
+        fill.BackgroundColor3 = t.AccentPrimary
+        fill.BorderSizePixel = 0
+        fill.ZIndex = 24
+        Fn.addCorner(fill, "pill")
+
+        local knob = Instance.new("Frame")
+        knob.Parent = track
+        knob.AnchorPoint = Vector2.new(0.5, 0.5)
+        knob.Position = UDim2.new(initialValue, 0, 0.5, 0)
+        knob.Size = UDim2.new(0, 13, 0, 13)
+        knob.BackgroundColor3 = t.TextPrimary
+        knob.BorderSizePixel = 0
+        knob.ZIndex = 25
+        Fn.addCorner(knob, "pill")
+        Fn.addStroke(knob, t.AccentPrimary, 0.15, 1.2)
+
+        local current = initialValue
+        local function setValue(v)
+            current = math.clamp(v, 0, 1)
+            fill.Size = UDim2.new(current, 0, 1, 0)
+            knob.Position = UDim2.new(current, 0, 0.5, 0)
+            valueLabel.Text = tostring(math.floor(current * 100 + 0.5)) .. "%"
+            callback(current)
+        end
+        local function setFromInput(input)
+            local x = math.clamp(
+                (input.Position.X - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1),
+                0, 1
+            )
+            setValue(x)
+        end
+        track.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+                State.sliderDragging = true
+                setFromInput(input)
+            end
+        end)
+        track.InputEnded:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+                State.sliderDragging = false
+            end
+        end)
+        Fn.track(Services.UserInputService.InputChanged:Connect(function(input)
+            if State.sliderDragging and (
+                input.UserInputType == Enum.UserInputType.MouseMovement
+                or input.UserInputType == Enum.UserInputType.Touch
+            ) then
+                setFromInput(input)
+            end
+        end))
+        table.insert(cpSliderRefs, {Title = title, Value = valueLabel, Track = track, Fill = fill, Knob = knob})
+        return setValue
+    end
+
+    makePaletteSlider("Contrast · light / dark", 0, cpContrastValue, "Contrast", function(v)
+        cpContrastValue = v
+        applyEspPalette()
+    end)
+    makePaletteSlider("Visibility", 54, cpVisibilityValue, "Visibility", function(v)
+        cpVisibilityValue = v
+        applyEspPalette()
+    end)
+
+    for index, item in ipairs(cpColors) do
+        local swatch = Instance.new("TextButton")
+        swatch.Name = item[1] .. "Swatch"
+        swatch.Parent = cpGrid
+        swatch.LayoutOrder = index
+        swatch.BackgroundColor3 = item[2]
+        swatch.BorderSizePixel = 0
+        swatch.Text = item[1]
+        swatch.Font = Enum.Font.GothamSemibold
+        swatch.TextSize = 9
+        swatch.TextColor3 = (index == 3 or index == 4 or index == 15) and Color3.fromRGB(35, 35, 40) or Color3.fromRGB(255, 255, 255)
+        swatch.AutoButtonColor = false
+        swatch.ZIndex = 22
+        Fn.addCorner(swatch, 8)
+        local swatchStroke = Fn.addStroke(swatch, t.BorderLight, 0.72, 1)
+        swatch.MouseButton1Click:Connect(function()
+            State.espColor = item[2]
+            applyEspPalette()
+            for _, entry in pairs(State.espEntries) do
+                if entry.Highlight then entry.Highlight.FillColor = State.espColor end
+            end
+        end)
+        Fn.onThemeApply(function(nt, info)
+            Services.TweenService:Create(swatchStroke, info, {Color = nt.BorderLight}):Play()
+        end)
+    end
 
     Fn.onThemeApply(function(nt, info)
-        Services.TweenService:Create(cpCard, info, { BackgroundColor3 = nt.CardBg, BackgroundTransparency = nt.CardTrans }):Play()
-        Services.TweenService:Create(cpStroke, info, { Color = nt.CardStroke, Transparency = nt.StrokeTrans }):Play()
-        Services.TweenService:Create(cpTitle, info, { TextColor3 = nt.TextPrimary }):Play()
-        Services.TweenService:Create(cpSub, info, { TextColor3 = nt.TextSecondary }):Play()
+        Services.TweenService:Create(cpCard, info, {BackgroundColor3 = nt.CardBg, BackgroundTransparency = nt.CardTrans}):Play()
+        Services.TweenService:Create(cpStroke, info, {Color = nt.CardStroke, Transparency = nt.StrokeTrans}):Play()
+        Services.TweenService:Create(cpSection, info, {TextColor3 = nt.TextPrimary}):Play()
+        Services.TweenService:Create(cpRgb, info, {TextColor3 = nt.TextSecondary}):Play()
+        for _, slider in ipairs(cpSliderRefs) do
+            Services.TweenService:Create(slider.Title, info, {TextColor3 = nt.TextPrimary}):Play()
+            Services.TweenService:Create(slider.Value, info, {TextColor3 = nt.TextSecondary}):Play()
+            Services.TweenService:Create(slider.Track, info, {BackgroundColor3 = nt.InputBg}):Play()
+            Services.TweenService:Create(slider.Fill, info, {BackgroundColor3 = nt.AccentPrimary}):Play()
+            Services.TweenService:Create(slider.Knob, info, {BackgroundColor3 = nt.TextPrimary}):Play()
+        end
     end)
 
     Fn.openColorPalette = function()
-        cpSwatch.BackgroundColor3 = State.espColor
+        applyEspPalette()
         showCpWin()
     end
 
@@ -3168,7 +3610,7 @@ scope(function()
     Fn.addPadding(tScroll, 2, 4, 2, 4)
 
     local targetMetaRows = {}
-    local function makeTargetMetaRow(order, labelText, accentKey)
+    local function makeTargetMetaRow(order, labelText, accentKey, isCopyable)
         local row = Instance.new("Frame")
         row.LayoutOrder = order
         row.Parent = tScroll
@@ -3202,7 +3644,16 @@ scope(function()
         kLbl.TextXAlignment = Enum.TextXAlignment.Left
         kLbl.ZIndex = 19
 
-        local vLbl = Instance.new("TextLabel")
+        local vLbl
+        if isCopyable then
+            vLbl = Instance.new("TextButton")
+            vLbl.AutoButtonColor = false
+            vLbl.TextColor3 = Fn.getLinkBlue()
+        else
+            vLbl = Instance.new("TextLabel")
+            vLbl.TextColor3 = t.TextPrimary
+        end
+
         vLbl.Parent = row
         vLbl.BackgroundTransparency = 1
         vLbl.AnchorPoint = Vector2.new(1, 0)
@@ -3211,20 +3662,34 @@ scope(function()
         vLbl.Font = Enum.Font.GothamBold
         vLbl.Text = "-"
         vLbl.TextSize = 11
-        vLbl.TextColor3 = t.TextPrimary
         vLbl.TextXAlignment = Enum.TextXAlignment.Right
         vLbl.TextTruncate = Enum.TextTruncate.AtEnd
         vLbl.ZIndex = 19
 
-        table.insert(targetMetaRows, { Row = row, Stroke = st, Dot = dot, Key = kLbl, Val = vLbl, Accent = accentKey })
+        if isCopyable then
+            vLbl.MouseEnter:Connect(function()
+                Services.TweenService:Create(vLbl, TweenInfo.new(0.14), { TextColor3 = State.activeTheme.AccentCyan }):Play()
+            end)
+            vLbl.MouseLeave:Connect(function()
+                Services.TweenService:Create(vLbl, TweenInfo.new(0.14), { TextColor3 = Fn.getLinkBlue() }):Play()
+            end)
+            vLbl.MouseButton1Click:Connect(function()
+                if vLbl.Text ~= "-" then
+                    Fn.copyToClipboard(vLbl.Text)
+                    Fn.notify("Text Copied!", nil, "AccentCyan", 2.0)
+                end
+            end)
+        end
+
+        table.insert(targetMetaRows, { Row = row, Stroke = st, Dot = dot, Key = kLbl, Val = vLbl, Accent = accentKey, IsCopyable = isCopyable })
         return vLbl
     end
 
-    local metaUserId = makeTargetMetaRow(1, "User ID", "AccentPrimary")
-    local metaAge    = makeTargetMetaRow(2, "Age", "AccentCyan")
-    local metaTeam   = makeTargetMetaRow(3, "Team", "AccentGreen")
-    local metaHealth = makeTargetMetaRow(4, "Health", "AccentOrange")
-    local metaRole   = makeTargetMetaRow(5, "Status", "AccentPurple")
+    local metaAccountId = makeTargetMetaRow(1, "Account ID", "AccentPrimary", true)
+    local metaAge       = makeTargetMetaRow(2, "Age", "AccentCyan", false)
+    local metaTeam      = makeTargetMetaRow(3, "Team", "AccentGreen", false)
+    local metaHealth    = makeTargetMetaRow(4, "Health", "AccentOrange", false)
+    local metaRole      = makeTargetMetaRow(5, "Status", "AccentPurple", false)
 
     -- Right Card: Player Actions & Toggles
     local rightCard = Instance.new("Frame")
@@ -3376,7 +3841,7 @@ scope(function()
             loopGotoEntry.Badge.BackgroundColor3 = isLoopGoto and State.activeTheme.AccentGreen or Color3.fromRGB(92, 100, 120)
         end
         if loopFlingEntry then
-            loopFlingEntry.Btn.Text = "    Loop Fling (Soon)"
+            loopFlingEntry.Btn.Text = "    Loop Fling"
             loopFlingEntry.BadgeLbl.Text = isLoopFling and "ON" or "OFF"
             loopFlingEntry.Badge.BackgroundColor3 = isLoopFling and State.activeTheme.AccentOrange or Color3.fromRGB(92, 100, 120)
         end
@@ -3410,24 +3875,38 @@ scope(function()
         refreshActionStates()
     end)
 
-    makeActionRow(3, "Fling (Soon)", "action", "AccentOrange", function()
-        Fn.notify("Fling", "Placeholder - function coming soon", "AccentOrange", 2.0)
-    end)
-
-    loopFlingEntry = makeActionRow(4, "Loop Fling (Soon)", "toggle", "AccentOrange", function()
+    makeActionRow(3, "Fling", "action", "AccentOrange", function()
         local p = State.selectedPlayer
         if not p then return end
+        if p == Services.Players.LocalPlayer then
+            Fn.notify("Fling", "Cannot fling yourself", "AccentRed", 1.8)
+            return
+        end
+        Fn.notify("Fling", "Flinging " .. (p.DisplayName or p.Name), "AccentOrange", 1.8)
+        task.spawn(function()
+            Fn.flingPlayer(p, false)
+        end)
+    end)
+
+    loopFlingEntry = makeActionRow(4, "Loop Fling", "toggle", "AccentOrange", function()
+        local p = State.selectedPlayer
+        if not p then return end
+        if p == Services.Players.LocalPlayer then
+            Fn.notify("Loop Fling", "Cannot loop fling yourself", "AccentRed", 1.8)
+            return
+        end
         if State.loopFlingPlayer == p then
             Fn.stopLoopFling()
-            Fn.notify("Loop Fling Off", "Stopped placeholder loop fling", "AccentOrange", 1.8)
+            Fn.notify("Loop Fling Off", "Stopped loop flinging " .. (p.DisplayName or p.Name), "AccentOrange", 1.8)
         else
             Fn.stopLoopFling()
             State.loopFlingPlayer = p
             local myToken = State.loopFlingToken
-            Fn.notify("Loop Fling On", "Placeholder active for " .. (p.DisplayName or p.Name), "AccentOrange", 1.8)
+            Fn.notify("Loop Fling On", "Loop flinging " .. (p.DisplayName or p.Name), "AccentOrange", 1.8)
             task.spawn(function()
                 while State.loopFlingPlayer == p and State.loopFlingToken == myToken and UI.ScreenGui and UI.ScreenGui.Parent do
-                    task.wait(0.35)
+                    Fn.flingPlayer(p, true)
+                    task.wait(0.25)
                 end
             end)
         end
@@ -3485,11 +3964,11 @@ scope(function()
             fnTitle.Text = "Functions - " .. (targetPlayer.DisplayName or targetPlayer.Name)
             tDispLbl.Text = targetPlayer.DisplayName or targetPlayer.Name
             tUserLbl.Text = "@" .. targetPlayer.Name
-            metaUserId.Text = tostring(targetPlayer.UserId)
+            metaAccountId.Text = tostring(targetPlayer.UserId)
             metaAge.Text = tostring(targetPlayer.AccountAge) .. " days"
             metaTeam.Text = targetPlayer.Team and targetPlayer.Team.Name or "None"
             local hum = targetPlayer.Character and targetPlayer.Character:FindFirstChildOfClass("Humanoid")
-            metaHealth.Text = hum and string.format("%d / %d", math.floor(hum.Health + 0.5), math.floor(hum.MaxHealth + 0.5)) or "N/A"
+            metaHealth.Text = hum and string.format("%d/%d", math.floor(hum.Health + 0.5), math.floor(hum.MaxHealth + 0.5)) or "N/A"
             metaRole.Text = isSelf and "Local User" or "Target"
 
             if State.thumbCache[targetPlayer.UserId] then
@@ -3510,7 +3989,7 @@ scope(function()
             fnTitle.Text = "Functions"
             tDispLbl.Text = "No Target"
             tUserLbl.Text = "@unknown"
-            metaUserId.Text = "-"
+            metaAccountId.Text = "-"
             metaAge.Text = "-"
             metaTeam.Text = "-"
             metaHealth.Text = "-"
@@ -3555,6 +4034,7 @@ scope(function()
     searchBox.PlaceholderColor3 = t.TextSecondary
     searchBox.Text = ""
     searchBox.TextSize = 12
+    searchBox.TextXAlignment = Enum.TextXAlignment.Left
     searchBox.TextColor3 = t.TextPrimary
     searchBox.TextXAlignment = Enum.TextXAlignment.Left
     searchBox.ClearTextOnFocus = false
@@ -3802,7 +4282,11 @@ scope(function()
             Services.TweenService:Create(m.Stroke, info, { Color = nt.CardStroke, Transparency = nt.StrokeTrans + 0.12 }):Play()
             Services.TweenService:Create(m.Dot, info, { BackgroundColor3 = nt[m.Accent] or nt.AccentPrimary }):Play()
             Services.TweenService:Create(m.Key, info, { TextColor3 = nt.TextSecondary }):Play()
-            Services.TweenService:Create(m.Val, info, { TextColor3 = nt.TextPrimary }):Play()
+            if m.IsCopyable then
+                Services.TweenService:Create(m.Val, info, { TextColor3 = Fn.getLinkBlue() }):Play()
+            else
+                Services.TweenService:Create(m.Val, info, { TextColor3 = nt.TextPrimary }):Play()
+            end
         end
 
         for _, a in ipairs(actionButtons) do
@@ -4000,7 +4484,6 @@ scope(function()
             return pool[math.random(1, #pool)]
         end
 
-        -- 1) ESP All Toggle
         local espCard, espSub = makeCard(allScroll, 1, 54, "ESP All", "Highlight everyone except you", "AccentPurple")
         local espBtn, setEspVisual = makeToggle(espCard, UDim2.new(1, -14, 0, 14), State.espAllEnabled)
         espBtn.MouseButton1Click:Connect(function()
@@ -4011,15 +4494,26 @@ scope(function()
             Fn.notify("ESP All", State.espAllEnabled and "Highlighting all other players" or "Disabled", "AccentPurple", 1.8)
         end)
 
-        -- 2) Fling All Button (Placeholder)
-        local flingAllCard = makeCard(allScroll, 2, 54, "Fling All", "Placeholder - function coming soon", "AccentOrange")
+        local flingAllCard = makeCard(allScroll, 2, 54, "Fling All", "Fling everyone except you", "AccentOrange")
         local flingAllBtn = makePill(flingAllCard, "Fling All", UDim2.new(1, -104, 0, 10), UDim2.new(0, 90, 0, 34), true)
         flingAllBtn.MouseButton1Click:Connect(function()
-            Fn.notify("Fling All", "Placeholder - function coming soon", "AccentOrange", 2.0)
+            local targets = Fn.getOtherPlayers()
+            if #targets == 0 then
+                Fn.notify("Fling All", "No other players in server", "AccentRed", 1.8)
+                return
+            end
+            Fn.notify("Fling All", string.format("Flinging %d players", #targets), "AccentOrange", 1.8)
+            task.spawn(function()
+                for _, plr in ipairs(targets) do
+                    if plr.Parent == Services.Players then
+                        Fn.flingPlayer(plr, true)
+                        task.wait(0.15)
+                    end
+                end
+            end)
         end)
 
-        -- 3) Loop Fling All Toggle (Placeholder)
-        local loopFlingAllCard, loopFlingAllSub = makeCard(allScroll, 3, 54, "Loop Fling All", "Placeholder toggle for looping fling all", "AccentOrange")
+        local loopFlingAllCard, loopFlingAllSub = makeCard(allScroll, 3, 54, "Loop Fling All", "Continuously fling all other players", "AccentOrange")
         local loopFlingAllBtn, setLoopFlingAllVisual = makeToggle(loopFlingAllCard, UDim2.new(1, -14, 0, 14), State.loopFlingAll)
         loopFlingAllBtn.MouseButton1Click:Connect(function()
             State.loopFlingAll = not State.loopFlingAll
@@ -4027,19 +4521,24 @@ scope(function()
             if State.loopFlingAll then
                 local tok = State.loopFlingAllToken + 1
                 State.loopFlingAllToken = tok
-                Fn.notify("Loop Fling All", "Placeholder loop started", "AccentOrange", 1.8)
+                Fn.notify("Loop Fling All", "Started loop flinging others", "AccentOrange", 1.8)
                 task.spawn(function()
                     while State.loopFlingAll and State.loopFlingAllToken == tok and UI.ScreenGui and UI.ScreenGui.Parent do
-                        task.wait(0.4)
+                        for _, plr in ipairs(Fn.getOtherPlayers()) do
+                            if not State.loopFlingAll or State.loopFlingAllToken ~= tok then break end
+                            if plr.Parent == Services.Players then
+                                Fn.flingPlayer(plr, true)
+                                task.wait(0.15)
+                            end
+                        end
+                        task.wait(0.25)
                     end
                 end)
             else
                 Fn.stopLoopFlingAll()
-                Fn.notify("Loop Fling All", "Placeholder loop stopped", "AccentOrange", 1.8)
+                Fn.notify("Loop Fling All", "Stopped loop flinging others", "AccentOrange", 1.8)
             end
         end)
-
-        -- 4) View Random Toggle
         local viewRandCard, viewRandSub = makeCard(allScroll, 4, 54, "View Random", "Cycle camera between other players", "AccentCyan")
         local viewRandBtn, setViewRandVisual = makeToggle(viewRandCard, UDim2.new(1, -14, 0, 14), State.viewRandomActive)
         viewRandBtn.MouseButton1Click:Connect(function()
@@ -4070,7 +4569,6 @@ scope(function()
             end
         end)
 
-        -- 5) Goto Random Button
         local gotoRandCard = makeCard(allScroll, 5, 54, "Goto Random", "Teleport to a random player", "AccentPrimary")
         local gotoRandBtn = makePill(gotoRandCard, "Goto", UDim2.new(1, -94, 0, 10), UDim2.new(0, 80, 0, 34), true)
         gotoRandBtn.MouseButton1Click:Connect(function()
@@ -4086,16 +4584,18 @@ scope(function()
             end
         end)
 
-        -- 6) Fling Random Button (Except User)
-        local flingRandCard = makeCard(allScroll, 6, 54, "Fling Random", "Placeholder (excludes you)", "AccentPink")
+        local flingRandCard = makeCard(allScroll, 6, 54, "Fling Random", "Fling a random player (excludes you)", "AccentPink")
         local flingRandBtn = makePill(flingRandCard, "Fling", UDim2.new(1, -94, 0, 10), UDim2.new(0, 80, 0, 34), true)
         flingRandBtn.MouseButton1Click:Connect(function()
             local target = pickRandomOtherPlayer()
-            if target then
-                Fn.notify("Fling Random", "Placeholder for " .. (target.DisplayName or target.Name), "AccentPink", 2.0)
-            else
+            if not target then
                 Fn.notify("Fling Random", "No other players in server", "AccentRed", 1.8)
+                return
             end
+            Fn.notify("Fling Random", "Flinging " .. (target.DisplayName or target.Name), "AccentPink", 1.8)
+            task.spawn(function()
+                Fn.flingPlayer(target, false)
+            end)
         end)
 
         Fn.onThemeApply(function(nt, info)
@@ -4185,7 +4685,6 @@ scope(function()
             Fn.openColorPalette()
         end)
 
-        -- Right Side: Loop Fling (placeholder) + Toggle A (placeholder)
         local rightCol = Instance.new("Frame")
         rightCol.Name = "LoopFlingSettingsCol"
         rightCol.Parent = UI.FunctionSettingsTab.Content
@@ -4520,27 +5019,94 @@ scope(function()
         refreshSaveUI()
     end)
 
-    -- 4) Auto Execute Toggle Card (Placeholder)
+    -- 4) Auto Execute Toggle Card
     scope(function()
+        local reloadURL = "https://raw.githubusercontent.com/Bro-broa3/Bro_broa-scripts/refs/heads/main/Broa%20Rework"
         local aeCard, aeSub = makeCard(scroll, 4, 54, "Auto Execute", "", "AccentPurple")
         local aeBtn, setAeVisual = makeToggle(aeCard, UDim2.new(1, -14, 0, 14), State.autoExecuteEnabled)
+
+        local function queueReload()
+            local queueFn = queue_on_teleport or queueonteleport
+            if type(queueFn) ~= "function" then
+                return false, "Teleport queue API unavailable"
+            end
+            if not State.hasFileApi then
+                return false, "File APIs are required to preserve the toggle state"
+            end
+
+            local configPath = State.activeConfigPath
+            local queuedCode = string.format([[
+                task.wait(0.1)
+                local shouldReload = false
+                pcall(function()
+                    if type(isfile) == "function" and type(readfile) == "function"
+                    and isfile(%q) then
+                        local config = game:GetService("HttpService"):JSONDecode(readfile(%q))
+                        shouldReload = config.autoExecute == true
+                    end
+                end)
+                if shouldReload then
+                    loadstring(game:HttpGet(%q))()
+                end
+            ]], configPath, configPath, reloadURL)
+
+            local ok, err = pcall(queueFn, queuedCode)
+            return ok, err
+        end
 
         local function refreshAeUI()
             setAeVisual(State.autoExecuteEnabled)
             aeSub.Text = State.autoExecuteEnabled
-                and "Placeholder ON - function coming soon"
-                or "Placeholder OFF - function coming soon"
+                and "ON - reloads automatically after teleport"
+                or "OFF - manual execution only"
         end
 
         aeBtn.MouseButton1Click:Connect(function()
-            State.autoExecuteEnabled = not State.autoExecuteEnabled
-            Fn.saveConfig()
+            if not State.autoExecuteEnabled then
+                if type(queue_on_teleport) ~= "function" and type(queueonteleport) ~= "function" then
+                    Fn.notify("Auto Execute", "This executor does not support teleport queueing", "AccentRed", 2.2)
+                    return
+                end
+                if not State.hasFileApi then
+                    Fn.notify("Auto Execute", "File APIs are required to save the setting", "AccentRed", 2.2)
+                    return
+                end
+
+                State.autoExecuteEnabled = true
+                local saved = Fn.saveConfig(nil, true)
+                local queued, queueError = queueReload()
+                if not saved or not queued then
+                    State.autoExecuteEnabled = false
+                    Fn.saveConfig(nil, true)
+                    refreshAeUI()
+                    Fn.notify("Auto Execute", tostring(queueError or "Could not save the setting"), "AccentRed", 2.2)
+                    return
+                end
+
+                Fn.notify("Auto Execute", "Enabled - reload queued for the next teleport", "AccentGreen", 2.0)
+            else
+                State.autoExecuteEnabled = false
+                local saved = Fn.saveConfig(nil, true)
+                if saved then
+                    Fn.notify("Auto Execute", "Disabled - queued reload will be skipped", "AccentPurple", 2.0)
+                else
+                    Fn.notify("Auto Execute", "Disabled for this session; config could not be saved", "AccentOrange", 2.2)
+                end
+            end
+
             refreshAeUI()
-            Fn.notify("Auto Execute", "Placeholder - function coming soon", "AccentPurple", 1.8)
         end)
 
         Fn.onThemeApply(refreshAeUI)
         refreshAeUI()
+
+        -- Re-queue after a fresh script load when the saved setting is ON.
+        if State.autoExecuteEnabled then
+            local queued, queueError = queueReload()
+            if not queued then
+                Fn.notify("Auto Execute", tostring(queueError or "Could not queue reload"), "AccentRed", 2.2)
+            end
+        end
     end)
 
     -- 5) Keybinds Toggle & Rebind Card
@@ -4654,11 +5220,12 @@ scope(function()
         scaleBox.Font = Enum.Font.GothamBold
         scaleBox.Text = string.format("%.2fx", State.currentBaseScale)
         scaleBox.TextSize = 13
+        scaleBox.TextXAlignment = Enum.TextXAlignment.Left
         scaleBox.TextColor3 = Color3.fromRGB(255, 255, 255)
         scaleBox.ClearTextOnFocus = true
         scaleBox.ZIndex = 6
         Fn.addCorner(scaleBox, Cfg.INPUT_CORNER_RADIUS)
-        local scaleBoxStroke = Fn.addStroke(scaleBox, t.AccentPrimary, 0.35, 1.3)
+        Fn.addStroke(scaleBox, t.AccentPrimary, 0.35, 1.3)
 
         scaleBox.FocusLost:Connect(function()
             local raw = (scaleBox.Text or ""):gsub("[xX%s]", "")
@@ -4911,157 +5478,98 @@ scope(function()
     pDot.Active = false
     Fn.addCorner(pDot, "pill")
 
-    local pLbl = Instance.new("TextLabel")
-    pLbl.Parent = pill
-    pLbl.BackgroundTransparency = 1
-    pLbl.Position = UDim2.new(0, 28, 0, 0)
-    pLbl.Size = UDim2.new(1, -38, 1, 0)
-    pLbl.Font = Enum.Font.GothamBold
-    pLbl.Text = "Broa | Fps: --"
-    pLbl.TextSize = 13
-    pLbl.TextColor3 = t.TextPrimary
-    pLbl.TextXAlignment = Enum.TextXAlignment.Left
-    pLbl.ZIndex = 13
-    pLbl.Active = false
-    UI.PillLabel = pLbl
+    local pLabel = Instance.new("TextLabel")
+    pLabel.Parent = pill
+    pLabel.BackgroundTransparency = 1
+    pLabel.Position = UDim2.new(0, 28, 0, 0)
+    pLabel.Size = UDim2.new(1, -38, 1, 0)
+    pLabel.Font = Enum.Font.GothamBold
+    pLabel.Text = "Broa | Fps: 60"
+    pLabel.TextSize = 13
+    pLabel.TextColor3 = t.TextPrimary
+    pLabel.TextXAlignment = Enum.TextXAlignment.Left
+    pLabel.ZIndex = 13
+    pLabel.Active = false
 
-    pill.MouseEnter:Connect(function()
-        Services.TweenService:Create(pill, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-            Size = Cfg.PILL_HOVER_SIZE,
-            BackgroundColor3 = State.activeTheme.PillHover,
-        }):Play()
-    end)
-    pill.MouseLeave:Connect(function()
-        Services.TweenService:Create(pill, TweenInfo.new(0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
-            Size = Cfg.PILL_BASE_SIZE,
-            BackgroundColor3 = State.activeTheme.PillBg,
-        }):Play()
-    end)
-
-    task.spawn(function()
-        while pill and pill.Parent do
-            local hue = ((os.clock() - State.cycleStart) / Cfg.CYCLE_SECONDS) % 1
-            pStroke.Color = Color3.fromHSV(hue, 0.60, 1)
-            Services.RunService.Heartbeat:Wait()
-        end
-    end)
+    local pScale = Instance.new("UIScale")
+    pScale.Scale = State.currentBaseScale
+    pScale.Parent = pill
+    table.insert(State.onScaleChanged, function(s) pScale.Scale = s end)
 
     Fn.track(Services.RunService.RenderStepped:Connect(function(dt)
         State.fpsFrames = State.fpsFrames + 1
         State.fpsAccum = State.fpsAccum + dt
-        if State.fpsAccum >= 0.4 then
-            local fps = math.floor((State.fpsFrames / State.fpsAccum) + 0.5)
+        if State.fpsAccum >= 0.35 then
+            local fps = math.clamp(math.floor((State.fpsFrames / State.fpsAccum) + 0.5), 1, 999)
             State.fpsFrames = 0
             State.fpsAccum = 0
-            pLbl.Text = "Broa | Fps: " .. tostring(fps)
-            if fps >= 50 then pDot.BackgroundColor3 = State.activeTheme.AccentGreen
-            elseif fps >= 30 then pDot.BackgroundColor3 = State.activeTheme.AccentOrange
-            else pDot.BackgroundColor3 = State.activeTheme.AccentRed end
+            pLabel.Text = string.format("Broa | Fps: %d", fps)
         end
     end))
 
+    pill.MouseEnter:Connect(function()
+        if State.pillDragging then return end
+        Services.TweenService:Create(pill, TweenInfo.new(0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+            Size = Cfg.PILL_HOVER_SIZE,
+            BackgroundColor3 = State.activeTheme.PillHover,
+        }):Play()
+        Services.TweenService:Create(pStroke, TweenInfo.new(0.18), { Transparency = 0.04, Thickness = 2.1 }):Play()
+    end)
+    pill.MouseLeave:Connect(function()
+        if State.pillDragging then return end
+        Services.TweenService:Create(pill, TweenInfo.new(0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+            Size = Cfg.PILL_BASE_SIZE,
+            BackgroundColor3 = State.activeTheme.PillBg,
+        }):Play()
+        Services.TweenService:Create(pStroke, TweenInfo.new(0.18), { Transparency = 0.16, Thickness = 1.6 }):Play()
+    end)
+
     pill.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
             State.pillDragging = true
             State.pillDragged = false
             State.pillDragStart = input.Position
             State.pillStartPos = pill.Position
             input.Changed:Connect(function()
-                if input.UserInputState == Enum.UserInputState.End then State.pillDragging = false end
+                if input.UserInputState == Enum.UserInputState.End then
+                    State.pillDragging = false
+                    Services.TweenService:Create(pill, TweenInfo.new(0.18), { Size = Cfg.PILL_BASE_SIZE }):Play()
+                end
             end)
         end
     end)
     pill.InputChanged:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+        if input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch then
             State.pillDragInput = input
         end
     end)
     Fn.track(Services.UserInputService.InputChanged:Connect(function(input)
         if State.pillDragging and (input == State.pillDragInput or input.UserInputType == Enum.UserInputType.MouseMovement) then
             local delta = input.Position - State.pillDragStart
-            if delta.Magnitude > 6 then State.pillDragged = true end
-            pill.Position = UDim2.new(State.pillStartPos.X.Scale, State.pillStartPos.X.Offset + delta.X, State.pillStartPos.Y.Scale, State.pillStartPos.Y.Offset + delta.Y)
+            if delta.Magnitude > 5 then State.pillDragged = true end
+            pill.Position = UDim2.new(
+                State.pillStartPos.X.Scale, State.pillStartPos.X.Offset + delta.X,
+                State.pillStartPos.Y.Scale, State.pillStartPos.Y.Offset + delta.Y
+            )
         end
     end))
-end)
+    pill.MouseButton1Click:Connect(function()
+        if State.pillDragged then State.pillDragged = false return end
+        Fn.restoreWindow()
+    end)
 
--- ============================================
--- 15) LIVE DATA UPDATERS
--- ============================================
-scope(function()
-    local lp = Services.Players.LocalPlayer
-
-    local function updateUser()
-        if not lp then return end
-        UI.UserValue.Text = "@" .. (lp.DisplayName or lp.Name)
-    end
-    updateUser()
-
-    local function updatePlayers()
-        local count = #Services.Players:GetPlayers()
-        Fn.setJumpingNumber(UI.PlayerCountValue, count, function(n) return tostring(n) end, State.activeTheme.AccentGreen)
-
-        local inServer = 0
-        for _, plr in ipairs(Services.Players:GetPlayers()) do
-            if plr ~= lp and State.friendIds[plr.UserId] then inServer = inServer + 1 end
-        end
-        Fn.setJumpingNumber(UI.FriendInServerValue, inServer, function(n) return tostring(n) end, State.activeTheme.AccentPink)
-        Fn.rebuildEsp()
-    end
-
-    if lp then
-        task.spawn(function()
-            local ok, pages = pcall(function() return Services.Players:GetFriendsAsync(lp.UserId) end)
-            if not ok or not pages then
-                UI.TotalFriendValue.Text = "N/A"
-                return
-            end
-            local total = 0
-            while true do
-                local page = pages:GetCurrentPage()
-                for _, item in ipairs(page) do
-                    total = total + 1
-                    if item.Id then State.friendIds[item.Id] = true end
-                end
-                if pages.IsFinished then break end
-                local nextOk = pcall(function() pages:AdvanceToNextPageAsync() end)
-                if not nextOk then break end
-            end
-            Fn.setJumpingNumber(UI.TotalFriendValue, total, function(n) return tostring(n) end, State.activeTheme.AccentPurple)
-            updatePlayers()
-        end)
-    end
-
-    updatePlayers()
-    Fn.track(Services.Players.PlayerAdded:Connect(function(plr)
-        task.wait(0.25)
-        updatePlayers()
-        if plr then
-            Fn.track(plr.CharacterAdded:Connect(function()
-                task.wait(0.15)
-                Fn.rebuildEsp()
-            end))
-        end
-    end))
-    Fn.track(Services.Players.PlayerRemoving:Connect(function()
-        task.wait(0.1)
-        updatePlayers()
-    end))
-
-    task.spawn(function()
-        while UI.PingValue and UI.PingValue.Parent do
-            local ping = 0
-            pcall(function() ping = math.floor(Services.Stats.Network.ServerStatsItem["Data Ping"]:GetValue() + 0.5) end)
-            local col = (ping < 100) and State.activeTheme.AccentGreen or ((ping < 200) and State.activeTheme.AccentOrange or State.activeTheme.AccentRed)
-            Fn.setJumpingNumber(UI.PingValue, ping, function(n) return tostring(n) .. " ms" end, col)
-            Fn.setPingAccent(col)
-            task.wait(1.5)
-        end
+    Fn.onThemeApply(function(nt, info)
+        Services.TweenService:Create(pill, info, { BackgroundColor3 = nt.PillBg }):Play()
+        Services.TweenService:Create(pStroke, info, { Color = nt.AccentCyan }):Play()
+        Services.TweenService:Create(pDot, info, { BackgroundColor3 = nt.AccentGreen }):Play()
+        Services.TweenService:Create(pLabel, info, { TextColor3 = nt.TextPrimary }):Play()
     end)
 end)
 
 -- ============================================
--- 16) THEME ENGINE, DRAG, CLOSE DIALOG & OPEN ANIM
+-- 15) THEME ENGINE, WINDOW CONTROLS & DRAGGING
 -- ============================================
 scope(function()
     function Fn.applyTheme(themeName)
@@ -5070,152 +5578,120 @@ scope(function()
 
         State.currentThemeName = themeName
         State.activeTheme = preset
+        local info = TweenInfo.new(0.36, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 
-        local info = TweenInfo.new(0.32, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
         Services.TweenService:Create(UI.MainFrame, info, { BackgroundColor3 = preset.WindowBg, BackgroundTransparency = preset.WindowTrans }):Play()
         Services.TweenService:Create(UI.Sidebar, info, { BackgroundColor3 = preset.SidebarBg, BackgroundTransparency = preset.SidebarTrans }):Play()
-        Services.TweenService:Create(UI.TitleBar, info, { BackgroundColor3 = preset.ToolbarBg, BackgroundTransparency = preset.ToolbarTrans }):Play()
-        Services.TweenService:Create(UI.SidebarFooter, info, { BackgroundColor3 = preset.CardBg }):Play()
-        Services.TweenService:Create(UI.BrandBadge, info, { BackgroundColor3 = preset.AccentPrimary }):Play()
-        Services.TweenService:Create(UI.ActiveTabTitle, info, { TextColor3 = preset.TextPrimary }):Play()
-        Services.TweenService:Create(UI.ClockLabel, info, { TextColor3 = preset.TextSecondary }):Play()
+        Services.TweenService:Create(UI.SidebarStroke, info, { Color = preset.CardStroke, Transparency = preset.StrokeTrans }):Play()
         Services.TweenService:Create(UI.SidebarSection, info, { TextColor3 = preset.TextSecondary }):Play()
+        UI.TabScroll.ScrollBarImageColor3 = preset.TextSecondary
+        Services.TweenService:Create(UI.SidebarFooter, info, { BackgroundColor3 = preset.CardBg }):Play()
+        Services.TweenService:Create(UI.FooterStroke, info, { Color = preset.CardStroke, Transparency = preset.StrokeTrans }):Play()
         Services.TweenService:Create(UI.FooterDot, info, { BackgroundColor3 = preset.AccentGreen }):Play()
         Services.TweenService:Create(UI.FooterText, info, { TextColor3 = preset.TextPrimary }):Play()
-        Services.TweenService:Create(UI.DragBloom, info, { BackgroundColor3 = preset.DragOutline }):Play()
-        Services.TweenService:Create(UI.DragRingStroke, info, { Color = preset.DragOutline }):Play()
-        Services.TweenService:Create(UI.BottomDragLine, info, { BackgroundColor3 = State.bottomBarDragging and Color3.fromRGB(255, 255, 255) or preset.CurveColor }):Play()
 
-        UI.TabScroll.ScrollBarImageColor3 = preset.TextSecondary
-        Services.TweenService:Create(UI.SidebarStroke, info, { Color = preset.CardStroke, Transparency = preset.StrokeTrans }):Play()
+        Services.TweenService:Create(UI.TitleBar, info, { BackgroundColor3 = preset.ToolbarBg, BackgroundTransparency = preset.ToolbarTrans }):Play()
         Services.TweenService:Create(UI.ToolbarStroke, info, { Color = preset.CardStroke, Transparency = preset.StrokeTrans }):Play()
-        Services.TweenService:Create(UI.FooterStroke, info, { Color = preset.CardStroke, Transparency = preset.StrokeTrans }):Play()
+        Services.TweenService:Create(UI.ActiveTabTitle, info, { TextColor3 = preset.TextPrimary }):Play()
+        Services.TweenService:Create(UI.ClockLabel, info, { TextColor3 = preset.TextSecondary }):Play()
+        Services.TweenService:Create(UI.BrandBadge, info, { BackgroundColor3 = preset.AccentPrimary }):Play()
 
         UI.MainStrokeGrad.Color = ColorSequence.new({
             ColorSequenceKeypoint.new(0.0, preset.StrokeA),
             ColorSequenceKeypoint.new(0.5, preset.StrokeB),
             ColorSequenceKeypoint.new(1.0, preset.StrokeC),
         })
+        Services.TweenService:Create(UI.DragRingStroke, info, { Color = preset.DragOutline }):Play()
+        Services.TweenService:Create(UI.DragBloom, info, { BackgroundColor3 = preset.DragOutline }):Play()
 
         for _, h in ipairs(State.resizeHandles) do
             Services.TweenService:Create(h.Stroke, info, { Color = preset.CurveColor }):Play()
         end
-
-        Services.TweenService:Create(UI.MinimizePill, info, { BackgroundColor3 = preset.PillBg }):Play()
-        Services.TweenService:Create(UI.PillLabel, info, { TextColor3 = preset.TextPrimary }):Play()
+        Services.TweenService:Create(UI.BottomDragLine, info, { BackgroundColor3 = preset.CurveColor }):Play()
 
         for _, tab in ipairs(State.allTabs) do tab.RefreshTheme() end
-        for _, cb in ipairs(State.themeHooks) do cb(preset, info) end
+        for _, hook in ipairs(State.themeHooks) do hook(preset, info) end
 
         if State.saveThemeEnabled then
             Fn.saveConfig(themeName)
         end
     end
 
-    local function beginWindowDrag(input)
-        if State.resizing or State.sliderDragging or State.mode3DEnabled then return end
-        State.dragging = true
-        State.maximized = false
-        State.dragStart = input.Position
-        State.startPos = State.targetWindowPos
-        Fn.setDragOutlineState(true)
-        input.Changed:Connect(function()
-            if input.UserInputState == Enum.UserInputState.End then
-                State.dragging = false
-                Fn.setDragOutlineState(false)
-            end
+    local function setBusy(state) State.busyState = state end
+
+    local function playOpenAnimation()
+        setBusy(true)
+        UI.WindowWrapper.Visible = true
+        UI.WindowWrapper.Size = Cfg.SIZE_NORMAL
+        State.targetWindowPos = Cfg.POS_CENTER
+        UI.WindowWrapper.Position = Cfg.POS_CENTER
+        UI.MainFrame.GroupTransparency = 1
+        UI.MainStroke.Transparency = 1
+        UI.AnimScaleVal.Value = 0.90
+        Fn.setHandlesVisible(false)
+
+        local info = TweenInfo.new(0.42, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+        Services.TweenService:Create(UI.AnimScaleVal, info, { Value = 1.0 }):Play()
+        Services.TweenService:Create(UI.MainFrame, TweenInfo.new(0.30, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { GroupTransparency = 0 }):Play()
+        Services.TweenService:Create(UI.MainStroke, TweenInfo.new(0.32, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Transparency = 0.56 }):Play()
+
+        task.delay(0.42, function()
+            if UI.WindowWrapper and UI.WindowWrapper.Parent and not State.minimized then Fn.setHandlesVisible(true) end
+            Fn.onSizeUpdated()
+            setBusy(false)
         end)
     end
 
-    UI.TitleBar.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            local now = os.clock()
-            if (now - State.lastToolbarClick) <= 0.28 then
-                State.lastToolbarClick = 0
-                Fn.minimizeWindow()
-                return
-            end
-            State.lastToolbarClick = now
-            beginWindowDrag(input)
-        end
-    end)
-
-    UI.BottomDragHitbox.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            State.bottomBarDragging = true
-            Fn.setBottomBarActive(true)
-            beginWindowDrag(input)
-            input.Changed:Connect(function()
-                if input.UserInputState == Enum.UserInputState.End then
-                    State.bottomBarDragging = false
-                    Fn.setBottomBarActive(false)
-                end
-            end)
-        end
-    end)
-
-    UI.TitleBar.InputChanged:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-            State.dragInput = input
-        end
-    end)
-    UI.BottomDragHitbox.InputChanged:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-            State.dragInput = input
-        end
-    end)
-
-    Fn.track(Services.UserInputService.InputChanged:Connect(function(input)
-        if State.dragging and (input == State.dragInput or input.UserInputType == Enum.UserInputType.MouseMovement) then
-            local delta = input.Position - State.dragStart
-            State.targetWindowPos = UDim2.new(State.startPos.X.Scale, State.startPos.X.Offset + delta.X, State.startPos.Y.Scale, State.startPos.Y.Offset + delta.Y)
-            UI.WindowWrapper.Position = State.targetWindowPos
-        end
-    end))
-
     Fn.minimizeWindow = function()
-        if State.minimized or State.busyState then return end
+        if State.busyState or State.minimized then return end
+        setBusy(true)
         State.minimized = true
-        State.busyState = true
-        State.dropdownOpen = false
         Fn.setHandlesVisible(false)
-        Services.TweenService:Create(UI.AnimScaleVal, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.In), { Value = 0.84 }):Play()
-        Services.TweenService:Create(UI.MainFrame, TweenInfo.new(0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.In), { GroupTransparency = 1 }):Play()
-        Services.TweenService:Create(UI.MainStroke, TweenInfo.new(0.20), { Transparency = 1 }):Play()
-        task.delay(0.24, function()
+
+        local info = TweenInfo.new(0.28, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
+        Services.TweenService:Create(UI.AnimScaleVal, info, { Value = 0.86 }):Play()
+        Services.TweenService:Create(UI.MainFrame, info, { GroupTransparency = 1 }):Play()
+        Services.TweenService:Create(UI.MainStroke, info, { Transparency = 1 }):Play()
+
+        task.delay(0.29, function()
+            if not State.minimized then setBusy(false) return end
             UI.WindowWrapper.Visible = false
             if UI.SurfaceGui3D then UI.SurfaceGui3D.Enabled = false end
-            UI.MinimizePill.Size = UDim2.new(0, 110, 0, 28)
-            UI.MinimizePill.BackgroundTransparency = 1
             UI.MinimizePill.Visible = true
-            Services.TweenService:Create(UI.MinimizePill, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-                Size = Cfg.PILL_BASE_SIZE,
-                BackgroundTransparency = 0.06,
+            UI.MinimizePill.Position = UDim2.new(0.5, 0, 0, -24)
+            Services.TweenService:Create(UI.MinimizePill, TweenInfo.new(0.30, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+                Position = UDim2.new(0.5, 0, 0, 16),
             }):Play()
-            State.busyState = false
+            setBusy(false)
         end)
     end
 
     Fn.restoreWindow = function()
-        if not State.minimized or State.busyState then return end
+        if State.busyState or not State.minimized then return end
+        setBusy(true)
         State.minimized = false
-        State.busyState = true
+
         Services.TweenService:Create(UI.MinimizePill, TweenInfo.new(0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.In), {
-            Size = UDim2.new(0, 110, 0, 28),
-            BackgroundTransparency = 1,
+            Position = UDim2.new(0.5, 0, 0, -24),
         }):Play()
-        task.delay(0.18, function()
+
+        task.delay(0.19, function()
             UI.MinimizePill.Visible = false
             UI.WindowWrapper.Visible = true
             if UI.SurfaceGui3D then UI.SurfaceGui3D.Enabled = true end
-            UI.AnimScaleVal.Value = 0.88
-            Services.TweenService:Create(UI.AnimScaleVal, TweenInfo.new(0.34, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Value = 1.0 }):Play()
-            Services.TweenService:Create(UI.MainFrame, TweenInfo.new(0.28, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { GroupTransparency = 0 }):Play()
-            Services.TweenService:Create(UI.MainStroke, TweenInfo.new(0.28), { Transparency = 0.56 }):Play()
-            task.delay(0.30, function()
-                Fn.setHandlesVisible(true)
+            UI.MainFrame.GroupTransparency = 1
+            UI.MainStroke.Transparency = 1
+            UI.AnimScaleVal.Value = 0.90
+
+            local info = TweenInfo.new(0.36, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+            Services.TweenService:Create(UI.AnimScaleVal, info, { Value = 1.0 }):Play()
+            Services.TweenService:Create(UI.MainFrame, TweenInfo.new(0.26, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { GroupTransparency = 0 }):Play()
+            Services.TweenService:Create(UI.MainStroke, TweenInfo.new(0.28, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Transparency = 0.56 }):Play()
+
+            task.delay(0.36, function()
+                if UI.WindowWrapper and UI.WindowWrapper.Parent and not State.minimized then Fn.setHandlesVisible(true) end
                 Fn.onSizeUpdated()
-                State.busyState = false
+                setBusy(false)
             end)
         end)
     end
@@ -5224,158 +5700,168 @@ scope(function()
         if State.minimized then Fn.restoreWindow() else Fn.minimizeWindow() end
     end
 
-    UI.MinimizePill.MouseButton1Click:Connect(function()
-        if State.pillDragged then State.pillDragged = false return end
-        Fn.restoreWindow()
-    end)
-
-    UI.MinBtn.MouseButton1Click:Connect(Fn.minimizeWindow)
-    UI.MaxBtn.MouseButton1Click:Connect(function()
+    local function toggleMaximize()
         if State.busyState then return end
+        setBusy(true)
         State.maximized = not State.maximized
         State.targetWindowPos = Cfg.POS_CENTER
-        Services.TweenService:Create(UI.WindowWrapper, TweenInfo.new(0.38, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+        Services.TweenService:Create(UI.WindowWrapper, TweenInfo.new(0.38, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
             Size = State.maximized and Cfg.SIZE_MAX or Cfg.SIZE_NORMAL,
             Position = Cfg.POS_CENTER,
         }):Play()
-        task.delay(0.40, Fn.onSizeUpdated)
-    end)
+        task.delay(0.40, function() Fn.onSizeUpdated() setBusy(false) end)
+    end
 
-    -- Close Confirmation Dialog
-    local t = State.activeTheme
-    local overlay = Instance.new("Frame")
-    overlay.Parent = UI.ScreenGui
-    overlay.Size = UDim2.new(1, 0, 1, 0)
-    overlay.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-    overlay.BackgroundTransparency = 1
-    overlay.BorderSizePixel = 0
-    overlay.Visible = false
-    overlay.ZIndex = 20
-    overlay.Active = true
-
-    local dialog = Instance.new("CanvasGroup")
-    dialog.Parent = overlay
-    dialog.AnchorPoint = Vector2.new(0.5, 0.5)
-    dialog.Position = UDim2.new(0.5, 0, 0.5, 16)
-    dialog.Size = UDim2.new(0, 330, 0, 168)
-    dialog.BackgroundColor3 = t.DialogBg
-    dialog.BackgroundTransparency = 0.06
-    dialog.BorderSizePixel = 0
-    dialog.GroupTransparency = 1
-    dialog.ZIndex = 21
-    Fn.addCorner(dialog, 18)
-    Fn.addSheen(dialog, Cfg.SHEEN_WINDOW)
-    local dStroke = Fn.addStroke(dialog, t.BorderLight, 0.56, 1.3)
-
-    local dTitle = Instance.new("TextLabel")
-    dTitle.Parent = dialog
-    dTitle.BackgroundTransparency = 1
-    dTitle.Position = UDim2.new(0, 20, 0, 20)
-    dTitle.Size = UDim2.new(1, -40, 0, 26)
-    dTitle.Font = Enum.Font.GothamBold
-    dTitle.Text = "Close Broa?"
-    dTitle.TextSize = 18
-    dTitle.TextColor3 = t.TextPrimary
-    dTitle.ZIndex = 22
-
-    local dDesc = Instance.new("TextLabel")
-    dDesc.Parent = dialog
-    dDesc.BackgroundTransparency = 1
-    dDesc.Position = UDim2.new(0, 20, 0, 52)
-    dDesc.Size = UDim2.new(1, -40, 0, 42)
-    dDesc.Font = Enum.Font.Gotham
-    dDesc.Text = "Are you sure you want to close and destroy this GUI?"
-    dDesc.TextSize = 13
-    dDesc.TextColor3 = t.TextSecondary
-    dDesc.TextWrapped = true
-    dDesc.ZIndex = 22
-
-    local cancelBtn = Instance.new("TextButton")
-    cancelBtn.Parent = dialog
-    cancelBtn.Position = UDim2.new(0, 20, 1, -56)
-    cancelBtn.Size = UDim2.new(0.5, -26, 0, 38)
-    cancelBtn.BackgroundColor3 = t.CancelBg
-    cancelBtn.BorderSizePixel = 0
-    cancelBtn.Font = Enum.Font.GothamSemibold
-    cancelBtn.Text = "Cancel"
-    cancelBtn.TextSize = 14
-    cancelBtn.TextColor3 = t.TextPrimary
-    cancelBtn.AutoButtonColor = false
-    cancelBtn.ZIndex = 22
-    Fn.addCorner(cancelBtn, 11)
-
-    local confirmBtn = Instance.new("TextButton")
-    confirmBtn.Parent = dialog
-    confirmBtn.AnchorPoint = Vector2.new(1, 0)
-    confirmBtn.Position = UDim2.new(1, -20, 1, -56)
-    confirmBtn.Size = UDim2.new(0.5, -26, 0, 38)
-    confirmBtn.BackgroundColor3 = Cfg.TRAFFIC_COLORS.Red
-    confirmBtn.BorderSizePixel = 0
-    confirmBtn.Font = Enum.Font.GothamBold
-    confirmBtn.Text = "Close"
-    confirmBtn.TextSize = 14
-    confirmBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    confirmBtn.AutoButtonColor = false
-    confirmBtn.ZIndex = 22
-    Fn.addCorner(confirmBtn, 11)
-
-    Fn.onThemeApply(function(nt, info)
-        Services.TweenService:Create(dialog, info, { BackgroundColor3 = nt.DialogBg }):Play()
-        Services.TweenService:Create(dStroke, info, { Color = nt.BorderLight }):Play()
-        Services.TweenService:Create(dTitle, info, { TextColor3 = nt.TextPrimary }):Play()
-        Services.TweenService:Create(dDesc, info, { TextColor3 = nt.TextSecondary }):Play()
-        Services.TweenService:Create(cancelBtn, info, { BackgroundColor3 = nt.CancelBg, TextColor3 = nt.TextPrimary }):Play()
-    end)
-
-    local dialogOpen = false
-    UI.CloseBtn.MouseButton1Click:Connect(function()
-        if dialogOpen then return end
-        dialogOpen = true
-        overlay.Visible = true
-        dialog.Position = UDim2.new(0.5, 0, 0.5, 16)
-        dialog.GroupTransparency = 1
-        Services.TweenService:Create(overlay, TweenInfo.new(0.22), { BackgroundTransparency = 0.52 }):Play()
-        Services.TweenService:Create(dialog, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-            Position = UDim2.new(0.5, 0, 0.5, 0),
-            GroupTransparency = 0,
-        }):Play()
-    end)
-
-    cancelBtn.MouseButton1Click:Connect(function()
-        if not dialogOpen then return end
-        dialogOpen = false
-        Services.TweenService:Create(overlay, TweenInfo.new(0.20), { BackgroundTransparency = 1 }):Play()
-        Services.TweenService:Create(dialog, TweenInfo.new(0.20, Enum.EasingStyle.Quart, Enum.EasingDirection.In), {
-            Position = UDim2.new(0.5, 0, 0.5, 16),
-            GroupTransparency = 1,
-        }):Play()
-        task.delay(0.22, function() overlay.Visible = false end)
-    end)
-
-    confirmBtn.MouseButton1Click:Connect(function()
-        Fn.clearEsp()
-        Fn.stopView()
-        Fn.stopLoopGoto()
-        Fn.stopLoopFling()
-        Fn.stopLoopFlingAll()
-        if State.render3DConn and State.render3DConn.Connected then State.render3DConn:Disconnect() end
-        if UI.SurfaceGui3D and UI.SurfaceGui3D.Parent then UI.SurfaceGui3D:Destroy() end
-        if UI.Part3D and UI.Part3D.Parent then UI.Part3D:Destroy() end
-        Services.TweenService:Create(overlay, TweenInfo.new(0.18), { BackgroundTransparency = 1 }):Play()
-        Services.TweenService:Create(UI.AnimScaleVal, TweenInfo.new(0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.In), { Value = 0.85 }):Play()
-        Services.TweenService:Create(UI.MainFrame, TweenInfo.new(0.20), { GroupTransparency = 1 }):Play()
-        task.delay(0.24, function()
+    local function closeGui()
+        if State.busyState then return end
+        setBusy(true)
+        Fn.setHandlesVisible(false)
+        local info = TweenInfo.new(0.26, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
+        Services.TweenService:Create(UI.AnimScaleVal, info, { Value = 0.86 }):Play()
+        Services.TweenService:Create(UI.MainFrame, info, { GroupTransparency = 1 }):Play()
+        Services.TweenService:Create(UI.MainStroke, info, { Transparency = 1 }):Play()
+        task.delay(0.28, function()
             if UI.ScreenGui and UI.ScreenGui.Parent then UI.ScreenGui:Destroy() end
         end)
+    end
+
+    UI.MinBtn.MouseButton1Click:Connect(Fn.minimizeWindow)
+    UI.MaxBtn.MouseButton1Click:Connect(toggleMaximize)
+    UI.CloseBtn.MouseButton1Click:Connect(closeGui)
+
+    local function beginWindowDrag(input, isBottomBar)
+        if State.resizing or State.sliderDragging then return end
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            State.dragging = true
+            State.bottomBarDragging = isBottomBar
+            State.dragStart = input.Position
+            State.startPos = State.targetWindowPos
+            Fn.setDragOutlineState(true)
+            if isBottomBar then Fn.setBottomBarActive(true) end
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    State.dragging = false
+                    State.bottomBarDragging = false
+                    Fn.setDragOutlineState(false)
+                    Fn.setBottomBarActive(false)
+                end
+            end)
+        end
+    end
+
+    UI.TitleBar.InputBegan:Connect(function(input)
+        beginWindowDrag(input, false)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            local now = os.clock()
+            if now - State.lastToolbarClick <= 0.30 then toggleMaximize() end
+            State.lastToolbarClick = now
+        end
+    end)
+    UI.TitleBar.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch then
+            State.dragInput = input
+        end
     end)
 
+    UI.BottomDragHitbox.InputBegan:Connect(function(input) beginWindowDrag(input, true) end)
+    UI.BottomDragHitbox.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch then
+            State.dragInput = input
+        end
+    end)
+
+    Fn.track(Services.UserInputService.InputChanged:Connect(function(input)
+        if State.dragging and not State.resizing and (input == State.dragInput or input.UserInputType == Enum.UserInputType.MouseMovement) then
+            local delta = input.Position - State.dragStart
+            State.maximized = false
+            State.targetWindowPos = UDim2.new(
+                State.startPos.X.Scale, State.startPos.X.Offset + delta.X,
+                State.startPos.Y.Scale, State.startPos.Y.Offset + delta.Y
+            )
+            UI.WindowWrapper.Position = State.targetWindowPos
+        end
+    end))
+
+    Fn.applyTheme(State.currentThemeName)
     if State.mode3DEnabled then
         Fn.set3DMode(true)
     end
+    playOpenAnimation()
+end)
 
-    UI.AnimScaleVal.Value = 0.90
-    UI.MainFrame.GroupTransparency = 1
-    Services.TweenService:Create(UI.AnimScaleVal, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Value = 1.0 }):Play()
-    Services.TweenService:Create(UI.MainFrame, TweenInfo.new(0.36, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { GroupTransparency = 0 }):Play()
-    task.delay(0.38, Fn.onSizeUpdated)
+-- ============================================
+-- 16) LIVE HUD DATA & FRIEND TRACKING
+-- ============================================
+scope(function()
+    local lp = Services.Players.LocalPlayer
+    if lp then
+        UI.UserValue.Text = "@" .. lp.Name
+        task.spawn(function()
+            local ok, pages = pcall(function() return Services.Players:GetFriendsAsync(lp.UserId) end)
+            if not ok or not pages then
+                if UI.TotalFriendValue and UI.TotalFriendValue.Parent then UI.TotalFriendValue.Text = "N/A" end
+                return
+            end
+            local total = 0
+            while true do
+                local page = pages:GetCurrentPage()
+                for _, info in ipairs(page) do
+                    total = total + 1
+                    if info.Id then State.friendIds[info.Id] = true end
+                end
+                if pages.IsFinished then break end
+                local nextOk = pcall(function() pages:AdvanceToNextPageAsync() end)
+                if not nextOk then break end
+            end
+            if UI.TotalFriendValue and UI.TotalFriendValue.Parent then
+                Fn.setJumpingNumber(UI.TotalFriendValue, total, function(n) return tostring(n) end, State.activeTheme.AccentPurple)
+            end
+        end)
+    else
+        UI.UserValue.Text = "Player"
+        UI.TotalFriendValue.Text = "0"
+    end
+
+    local function refreshCounts()
+        if not UI.PlayerCountValue or not UI.PlayerCountValue.Parent then return end
+        local players = Services.Players:GetPlayers()
+        local maxPlayers = math.max(Services.Players.MaxPlayers or #players, #players)
+        UI.PlayerCountValue.Text = string.format("%d/%d", #players, maxPlayers)
+
+        local friendsInServer = 0
+        for _, plr in ipairs(players) do
+            if plr ~= lp and State.friendIds[plr.UserId] then
+                friendsInServer = friendsInServer + 1
+            end
+        end
+        Fn.setJumpingNumber(UI.FriendInServerValue, friendsInServer, function(n) return tostring(n) end, State.activeTheme.AccentPink)
+    end
+
+    refreshCounts()
+    Fn.track(Services.Players.PlayerAdded:Connect(refreshCounts))
+    Fn.track(Services.Players.PlayerRemoving:Connect(refreshCounts))
+
+    task.spawn(function()
+        while UI.PingValue and UI.PingValue.Parent do
+            local pingMs = 0
+            pcall(function()
+                local net = Services.Stats.Network
+                local item = net and net:FindFirstChild("ServerStatsItem")
+                local pingItem = item and item:FindFirstChild("Data Ping")
+                if pingItem then pingMs = pingItem:GetValue() end
+            end)
+            if pingMs <= 0 then
+                pcall(function() pingMs = lp:GetNetworkPing() * 1000 end)
+            end
+            local rounded = math.clamp(math.floor(pingMs + 0.5), 0, 9999)
+            local t = State.activeTheme
+            local pingColor = (rounded < 90) and t.AccentGreen or ((rounded < 180) and t.AccentOrange or t.AccentRed)
+            Fn.setPingAccent(pingColor)
+            Fn.setJumpingNumber(UI.PingValue, rounded, function(n) return tostring(n) .. " ms" end, pingColor)
+            task.wait(1.2)
+        end
+    end)
 end)
