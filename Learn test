@@ -3615,7 +3615,7 @@ scope(function()
             loopGotoEntry.Badge.BackgroundColor3 = isLoopGoto and State.activeTheme.AccentGreen or Color3.fromRGB(92, 100, 120)
         end
         if loopFlingEntry then
-            loopFlingEntry.Btn.Text = "    Loop Fling (Soon)"
+            loopFlingEntry.Btn.Text = "    Loop Fling"
             loopFlingEntry.BadgeLbl.Text = isLoopFling and "ON" or "OFF"
             loopFlingEntry.Badge.BackgroundColor3 = isLoopFling and State.activeTheme.AccentOrange or Color3.fromRGB(92, 100, 120)
         end
@@ -3649,24 +3649,38 @@ scope(function()
         refreshActionStates()
     end)
 
-    makeActionRow(3, "Fling (Soon)", "action", "AccentOrange", function()
-        Fn.notify("Fling", "Placeholder - function coming soon", "AccentOrange", 2.0)
-    end)
-
-    loopFlingEntry = makeActionRow(4, "Loop Fling (Soon)", "toggle", "AccentOrange", function()
+    makeActionRow(3, "Fling", "action", "AccentOrange", function()
         local p = State.selectedPlayer
         if not p then return end
+        if p == Services.Players.LocalPlayer then
+            Fn.notify("Fling", "Cannot fling yourself", "AccentRed", 1.8)
+            return
+        end
+        Fn.notify("Fling", "Flinging " .. (p.DisplayName or p.Name), "AccentOrange", 1.8)
+        task.spawn(function()
+            Fn.flingPlayer(p, false)
+        end)
+    end)
+
+    loopFlingEntry = makeActionRow(4, "Loop Fling", "toggle", "AccentOrange", function()
+        local p = State.selectedPlayer
+        if not p then return end
+        if p == Services.Players.LocalPlayer then
+            Fn.notify("Loop Fling", "Cannot loop fling yourself", "AccentRed", 1.8)
+            return
+        end
         if State.loopFlingPlayer == p then
             Fn.stopLoopFling()
-            Fn.notify("Loop Fling Off", "Stopped placeholder loop fling", "AccentOrange", 1.8)
+            Fn.notify("Loop Fling Off", "Stopped loop flinging " .. (p.DisplayName or p.Name), "AccentOrange", 1.8)
         else
             Fn.stopLoopFling()
             State.loopFlingPlayer = p
             local myToken = State.loopFlingToken
-            Fn.notify("Loop Fling On", "Placeholder active for " .. (p.DisplayName or p.Name), "AccentOrange", 1.8)
+            Fn.notify("Loop Fling On", "Loop flinging " .. (p.DisplayName or p.Name), "AccentOrange", 1.8)
             task.spawn(function()
                 while State.loopFlingPlayer == p and State.loopFlingToken == myToken and UI.ScreenGui and UI.ScreenGui.Parent do
-                    task.wait(0.35)
+                    Fn.flingPlayer(p, true)
+                    task.wait(0.25)
                 end
             end)
         end
