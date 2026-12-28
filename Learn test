@@ -4589,27 +4589,94 @@ scope(function()
         refreshSaveUI()
     end)
 
-    -- 4) Auto Execute Toggle Card (Placeholder)
+    -- 4) Auto Execute Toggle Card
     scope(function()
+        local reloadURL = "https://raw.githubusercontent.com/Bro-broa3/Bro_broa-scripts/refs/heads/main/Broa%20Rework"
         local aeCard, aeSub = makeCard(scroll, 4, 54, "Auto Execute", "", "AccentPurple")
         local aeBtn, setAeVisual = makeToggle(aeCard, UDim2.new(1, -14, 0, 14), State.autoExecuteEnabled)
+
+        local function queueReload()
+            local queueFn = queue_on_teleport or queueonteleport
+            if type(queueFn) ~= "function" then
+                return false, "Teleport queue API unavailable"
+            end
+            if not State.hasFileApi then
+                return false, "File APIs are required to preserve the toggle state"
+            end
+
+            local configPath = State.activeConfigPath
+            local queuedCode = string.format([[
+                task.wait(0.1)
+                local shouldReload = false
+                pcall(function()
+                    if type(isfile) == "function" and type(readfile) == "function"
+                    and isfile(%q) then
+                        local config = game:GetService("HttpService"):JSONDecode(readfile(%q))
+                        shouldReload = config.autoExecute == true
+                    end
+                end)
+                if shouldReload then
+                    loadstring(game:HttpGet(%q))()
+                end
+            ]], configPath, configPath, reloadURL)
+
+            local ok, err = pcall(queueFn, queuedCode)
+            return ok, err
+        end
 
         local function refreshAeUI()
             setAeVisual(State.autoExecuteEnabled)
             aeSub.Text = State.autoExecuteEnabled
-                and "Placeholder ON - function coming soon"
-                or "Placeholder OFF - function coming soon"
+                and "ON - reloads automatically after teleport"
+                or "OFF - manual execution only"
         end
 
         aeBtn.MouseButton1Click:Connect(function()
-            State.autoExecuteEnabled = not State.autoExecuteEnabled
-            Fn.saveConfig()
+            if not State.autoExecuteEnabled then
+                if type(queue_on_teleport) ~= "function" and type(queueonteleport) ~= "function" then
+                    Fn.notify("Auto Execute", "This executor does not support teleport queueing", "AccentRed", 2.2)
+                    return
+                end
+                if not State.hasFileApi then
+                    Fn.notify("Auto Execute", "File APIs are required to save the setting", "AccentRed", 2.2)
+                    return
+                end
+
+                State.autoExecuteEnabled = true
+                local saved = Fn.saveConfig(nil, true)
+                local queued, queueError = queueReload()
+                if not saved or not queued then
+                    State.autoExecuteEnabled = false
+                    Fn.saveConfig(nil, true)
+                    refreshAeUI()
+                    Fn.notify("Auto Execute", tostring(queueError or "Could not save the setting"), "AccentRed", 2.2)
+                    return
+                end
+
+                Fn.notify("Auto Execute", "Enabled - reload queued for the next teleport", "AccentGreen", 2.0)
+            else
+                State.autoExecuteEnabled = false
+                local saved = Fn.saveConfig(nil, true)
+                if saved then
+                    Fn.notify("Auto Execute", "Disabled - queued reload will be skipped", "AccentPurple", 2.0)
+                else
+                    Fn.notify("Auto Execute", "Disabled for this session; config could not be saved", "AccentOrange", 2.2)
+                end
+            end
+
             refreshAeUI()
-            Fn.notify("Auto Execute", "Placeholder - function coming soon", "AccentPurple", 1.8)
         end)
 
         Fn.onThemeApply(refreshAeUI)
         refreshAeUI()
+
+        -- Re-queue after a fresh script load when the saved setting is ON.
+        if State.autoExecuteEnabled then
+            local queued, queueError = queueReload()
+            if not queued then
+                Fn.notify("Auto Execute", tostring(queueError or "Could not queue reload"), "AccentRed", 2.2)
+            end
+        end
     end)
 
     -- 5) Keybinds Toggle & Rebind Card
@@ -5300,7 +5367,7 @@ end)
 scope(function()
     local lp = Services.Players.LocalPlayer
     if lp then
-        UI.UserValue.Text = lp.DisplayName or lp.Name
+        UI.UserValue.Text = "@" .. lp.Name
         task.spawn(function()
             local ok, pages = pcall(function() return Services.Players:GetFriendsAsync(lp.UserId) end)
             if not ok or not pages then
