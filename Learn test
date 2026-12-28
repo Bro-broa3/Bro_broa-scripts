@@ -602,6 +602,173 @@ scope(function()
         State.loopFlingAllToken = State.loopFlingAllToken + 1
     end
 
+    local oldFpdh = workspace.FallenPartsDestroyHeight
+    local oldPos = nil
+
+    function Fn.flingPlayer(targetPlayer, silentSit)
+        local lp = Services.Players.LocalPlayer
+        local char = lp and lp.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local root = hum and hum.RootPart
+
+        local tChar = targetPlayer and targetPlayer.Character
+        if not lp or not char or not hum or not root or not tChar or targetPlayer == lp then
+            return false
+        end
+
+        local tHum = tChar:FindFirstChildOfClass("Humanoid")
+        local tRoot = tHum and tHum.RootPart
+        local tHead = tChar:FindFirstChild("Head")
+        local accessory = tChar:FindFirstChildOfClass("Accessory")
+        local handle = accessory and accessory:FindFirstChild("Handle")
+
+        if root.Velocity.Magnitude < 50 then
+            oldPos = root.CFrame
+        end
+        if tHum and tHum.Sit and not silentSit then
+            Fn.notify("Error Occurred", "Target is sitting", "AccentRed", 2.5)
+            return false
+        end
+
+        local cam = workspace.CurrentCamera
+        if cam then
+            if tHead then
+                cam.CameraSubject = tHead
+            elseif handle then
+                cam.CameraSubject = handle
+            elseif tHum and tRoot then
+                cam.CameraSubject = tHum
+            end
+        end
+
+        if not tChar:FindFirstChildWhichIsA("BasePart") then
+            return false
+        end
+
+        local function fPos(basePart, pos, ang)
+            local cf = CFrame.new(basePart.Position) * pos * ang
+            root.CFrame = cf
+            char:PivotTo(cf)
+            root.Velocity = Vector3.new(9e7, 9e7 * 10, 9e7)
+            root.RotVelocity = Vector3.new(9e8, 9e8, 9e8)
+        end
+
+        local function sfBasePart(basePart)
+            local timeToWait = 2
+            local startTime = tick()
+            local angle = 0
+
+            repeat
+                if root and tHum then
+                    if basePart.Velocity.Magnitude < 50 then
+                        angle = angle + 100
+                        local velOffset = tHum.MoveDirection * (basePart.Velocity.Magnitude / 1.25)
+
+                        fPos(basePart, CFrame.new(0, 1.5, 0) + velOffset, CFrame.Angles(math.rad(angle), 0, 0))
+                        task.wait()
+                        fPos(basePart, CFrame.new(0, -1.5, 0) + velOffset, CFrame.Angles(math.rad(angle), 0, 0))
+                        task.wait()
+                        fPos(basePart, CFrame.new(2.25, 1.5, -2.25) + velOffset, CFrame.Angles(math.rad(angle), 0, 0))
+                        task.wait()
+                        fPos(basePart, CFrame.new(-2.25, -1.5, 2.25) + velOffset, CFrame.Angles(math.rad(angle), 0, 0))
+                        task.wait()
+                        fPos(basePart, CFrame.new(0, 1.5, 0) + tHum.MoveDirection, CFrame.Angles(math.rad(angle), 0, 0))
+                        task.wait()
+                        fPos(basePart, CFrame.new(0, -1.5, 0) + tHum.MoveDirection, CFrame.Angles(math.rad(angle), 0, 0))
+                        task.wait()
+                    else
+                        local spd = tHum.WalkSpeed
+                        local tVel = tRoot and (tRoot.Velocity.Magnitude / 1.25) or 0
+
+                        fPos(basePart, CFrame.new(0, 1.5, spd), CFrame.Angles(math.rad(90), 0, 0))
+                        task.wait()
+                        fPos(basePart, CFrame.new(0, -1.5, -spd), CFrame.Angles(0, 0, 0))
+                        task.wait()
+                        fPos(basePart, CFrame.new(0, 1.5, spd), CFrame.Angles(math.rad(90), 0, 0))
+                        task.wait()
+                        fPos(basePart, CFrame.new(0, 1.5, tVel), CFrame.Angles(math.rad(90), 0, 0))
+                        task.wait()
+                        fPos(basePart, CFrame.new(0, -1.5, -tVel), CFrame.Angles(0, 0, 0))
+                        task.wait()
+                        fPos(basePart, CFrame.new(0, 1.5, tVel), CFrame.Angles(math.rad(90), 0, 0))
+                        task.wait()
+                        fPos(basePart, CFrame.new(0, -1.5, 0), CFrame.Angles(math.rad(90), 0, 0))
+                        task.wait()
+                        fPos(basePart, CFrame.new(0, -1.5, 0), CFrame.Angles(0, 0, 0))
+                        task.wait()
+                        fPos(basePart, CFrame.new(0, -1.5, 0), CFrame.Angles(math.rad(-90), 0, 0))
+                        task.wait()
+                        fPos(basePart, CFrame.new(0, -1.5, 0), CFrame.Angles(0, 0, 0))
+                        task.wait()
+                    end
+                else
+                    break
+                end
+            until basePart.Velocity.Magnitude > 500
+                or basePart.Parent ~= tChar
+                or targetPlayer.Parent ~= Services.Players
+                or tChar.Parent == nil
+                or tHum.Sit
+                or hum.Health <= 0
+                or tick() > startTime + timeToWait
+        end
+
+        workspace.FallenPartsDestroyHeight = 0 / 0
+
+        local bv = Instance.new("BodyVelocity")
+        bv.Name = "EpixVel"
+        bv.Velocity = Vector3.new(9e8, 9e8, 9e8)
+        bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+        bv.Parent = root
+
+        hum:SetStateEnabled(Enum.HumanoidStateType.Seated, false)
+
+        if tRoot and tHead then
+            if (tRoot.Position - tHead.Position).Magnitude > 5 then
+                sfBasePart(tHead)
+            else
+                sfBasePart(tRoot)
+            end
+        elseif tRoot then
+            sfBasePart(tRoot)
+        elseif tHead then
+            sfBasePart(tHead)
+        elseif handle then
+            sfBasePart(handle)
+        else
+            bv:Destroy()
+            hum:SetStateEnabled(Enum.HumanoidStateType.Seated, true)
+            if cam then cam.CameraSubject = hum end
+            workspace.FallenPartsDestroyHeight = oldFpdh
+            Fn.notify("Error Occurred", "Target is missing everything", "AccentRed", 2.5)
+            return false
+        end
+
+        bv:Destroy()
+        hum:SetStateEnabled(Enum.HumanoidStateType.Seated, true)
+        if cam then cam.CameraSubject = hum end
+
+        if oldPos then
+            local restoreCF = oldPos * CFrame.new(0, 0.5, 0)
+            local guard = 0
+            repeat
+                root.CFrame = restoreCF
+                char:PivotTo(restoreCF)
+                hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+                for _, part in ipairs(char:GetChildren()) do
+                    if part:IsA("BasePart") then
+                        part.Velocity, part.RotVelocity = Vector3.zero, Vector3.zero
+                    end
+                end
+                guard = guard + 1
+                task.wait()
+            until (root.Position - oldPos.Position).Magnitude < 25 or guard > 40
+        end
+
+        workspace.FallenPartsDestroyHeight = oldFpdh
+        return true
+    end
+
     local function destroyEspEntry(entry)
         if not entry then return end
         if entry.Highlight and entry.Highlight.Parent then
