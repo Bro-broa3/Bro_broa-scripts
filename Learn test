@@ -4267,13 +4267,26 @@ scope(function()
             Fn.notify("ESP All", State.espAllEnabled and "Highlighting all other players" or "Disabled", "AccentPurple", 1.8)
         end)
 
-        local flingAllCard = makeCard(allScroll, 2, 54, "Fling All", "Placeholder - function coming soon", "AccentOrange")
+        local flingAllCard = makeCard(allScroll, 2, 54, "Fling All", "Fling everyone except you", "AccentOrange")
         local flingAllBtn = makePill(flingAllCard, "Fling All", UDim2.new(1, -104, 0, 10), UDim2.new(0, 90, 0, 34), true)
         flingAllBtn.MouseButton1Click:Connect(function()
-            Fn.notify("Fling All", "Placeholder - function coming soon", "AccentOrange", 2.0)
+            local targets = Fn.getOtherPlayers()
+            if #targets == 0 then
+                Fn.notify("Fling All", "No other players in server", "AccentRed", 1.8)
+                return
+            end
+            Fn.notify("Fling All", string.format("Flinging %d players", #targets), "AccentOrange", 1.8)
+            task.spawn(function()
+                for _, plr in ipairs(targets) do
+                    if plr.Parent == Services.Players then
+                        Fn.flingPlayer(plr, true)
+                        task.wait(0.15)
+                    end
+                end
+            end)
         end)
 
-        local loopFlingAllCard, loopFlingAllSub = makeCard(allScroll, 3, 54, "Loop Fling All", "Placeholder toggle for looping fling all", "AccentOrange")
+        local loopFlingAllCard, loopFlingAllSub = makeCard(allScroll, 3, 54, "Loop Fling All", "Continuously fling all other players", "AccentOrange")
         local loopFlingAllBtn, setLoopFlingAllVisual = makeToggle(loopFlingAllCard, UDim2.new(1, -14, 0, 14), State.loopFlingAll)
         loopFlingAllBtn.MouseButton1Click:Connect(function()
             State.loopFlingAll = not State.loopFlingAll
@@ -4281,18 +4294,24 @@ scope(function()
             if State.loopFlingAll then
                 local tok = State.loopFlingAllToken + 1
                 State.loopFlingAllToken = tok
-                Fn.notify("Loop Fling All", "Placeholder loop started", "AccentOrange", 1.8)
+                Fn.notify("Loop Fling All", "Started loop flinging others", "AccentOrange", 1.8)
                 task.spawn(function()
                     while State.loopFlingAll and State.loopFlingAllToken == tok and UI.ScreenGui and UI.ScreenGui.Parent do
-                        task.wait(0.4)
+                        for _, plr in ipairs(Fn.getOtherPlayers()) do
+                            if not State.loopFlingAll or State.loopFlingAllToken ~= tok then break end
+                            if plr.Parent == Services.Players then
+                                Fn.flingPlayer(plr, true)
+                                task.wait(0.15)
+                            end
+                        end
+                        task.wait(0.25)
                     end
                 end)
             else
                 Fn.stopLoopFlingAll()
-                Fn.notify("Loop Fling All", "Placeholder loop stopped", "AccentOrange", 1.8)
+                Fn.notify("Loop Fling All", "Stopped loop flinging others", "AccentOrange", 1.8)
             end
         end)
-
         local viewRandCard, viewRandSub = makeCard(allScroll, 4, 54, "View Random", "Cycle camera between other players", "AccentCyan")
         local viewRandBtn, setViewRandVisual = makeToggle(viewRandCard, UDim2.new(1, -14, 0, 14), State.viewRandomActive)
         viewRandBtn.MouseButton1Click:Connect(function()
@@ -4338,15 +4357,18 @@ scope(function()
             end
         end)
 
-        local flingRandCard = makeCard(allScroll, 6, 54, "Fling Random", "Placeholder (excludes you)", "AccentPink")
+        local flingRandCard = makeCard(allScroll, 6, 54, "Fling Random", "Fling a random player (excludes you)", "AccentPink")
         local flingRandBtn = makePill(flingRandCard, "Fling", UDim2.new(1, -94, 0, 10), UDim2.new(0, 80, 0, 34), true)
         flingRandBtn.MouseButton1Click:Connect(function()
             local target = pickRandomOtherPlayer()
-            if target then
-                Fn.notify("Fling Random", "Placeholder for " .. (target.DisplayName or target.Name), "AccentPink", 2.0)
-            else
+            if not target then
                 Fn.notify("Fling Random", "No other players in server", "AccentRed", 1.8)
+                return
             end
+            Fn.notify("Fling Random", "Flinging " .. (target.DisplayName or target.Name), "AccentPink", 1.8)
+            task.spawn(function()
+                Fn.flingPlayer(target, false)
+            end)
         end)
 
         Fn.onThemeApply(function(nt, info)
