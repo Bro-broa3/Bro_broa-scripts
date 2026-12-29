@@ -2,9 +2,9 @@
 -- 7 top-level locals + scoped builders (Luau 200-local safe)
 -- Includes: Keybinds toggle & rebind, Anti-AFK toggle, Save Config toggle, Auto Execute toggle (placeholder),
 -- JSON config persistence, glass Notification system, 3D tab (3D Mode + Follow Camera),
--- Nested sidebar tabs: Main -> Player -> Player (All) -> Function Settings -> Settings -> 3D,
+-- Nested sidebar tabs: Main -> Player -> Player (All) + Function Settings; Settings, 3D, Server,
 -- Redesigned Functions GUI (self-ESP guard, Loop Fling placeholder, live target HUD & glow),
--- and Color Palette GUI (placeholder).
+-- and a draggable circular ESP colour wheel with centre preview.
 
 local Services = {
     CoreGui          = game:GetService("CoreGui"),
@@ -2363,21 +2363,79 @@ scope(function()
     UI.MainTab            = Fn.createTab("Main", "dot", 0, 1, false)
     UI.PlayerTab          = Fn.createTab("Player", "player", 0, 2, true)
     UI.PlayerAllTab       = Fn.createTab("Player (All)", "dot", 1, 3, false)
-    UI.FunctionSettingsTab= Fn.createTab("Function Settings", "dot", 2, 4, false)
-    UI.SettingsTab        = Fn.createTab("Settings", "ring", 0, 5, false)
-    UI.Tab3D              = Fn.createTab("3D", "cube", 0, 6, false)
+    UI.FunctionSettingsTab= Fn.createTab("Function Settings", "dot", 1, 4, false)
+    UI.SettingsTab        = Fn.createTab("Settings", "ring", 0, 6, false)
+    UI.Tab3D              = Fn.createTab("3D", "cube", 0, 7, false)
+    UI.ServerTab          = Fn.createTab("Server", "dot", 1, 5, false)
+
+    local serverPlaceholder = Instance.new("Frame")
+    serverPlaceholder.Name = "ServerPlaceholder"
+    serverPlaceholder.Parent = UI.ServerTab.Content
+    serverPlaceholder.Position = UDim2.new(0, 10, 0, 10)
+    serverPlaceholder.Size = UDim2.new(1, -20, 0, 112)
+    serverPlaceholder.BackgroundColor3 = State.activeTheme.CardBg
+    serverPlaceholder.BackgroundTransparency = State.activeTheme.CardTrans
+    serverPlaceholder.BorderSizePixel = 0
+    serverPlaceholder.ZIndex = 4
+    Fn.addCorner(serverPlaceholder, 14)
+    Fn.addSheen(serverPlaceholder, Cfg.SHEEN_CARD)
+    local serverPlaceholderStroke = Fn.addStroke(
+        serverPlaceholder, State.activeTheme.CardStroke, State.activeTheme.StrokeTrans, 1.3
+    )
+
+    local serverPlaceholderTitle = Instance.new("TextLabel")
+    serverPlaceholderTitle.Parent = serverPlaceholder
+    serverPlaceholderTitle.BackgroundTransparency = 1
+    serverPlaceholderTitle.Position = UDim2.new(0, 14, 0, 16)
+    serverPlaceholderTitle.Size = UDim2.new(1, -28, 0, 24)
+    serverPlaceholderTitle.Font = Enum.Font.GothamBold
+    serverPlaceholderTitle.Text = "SERVER"
+    serverPlaceholderTitle.TextSize = 14
+    serverPlaceholderTitle.TextColor3 = State.activeTheme.TextPrimary
+    serverPlaceholderTitle.TextXAlignment = Enum.TextXAlignment.Left
+    serverPlaceholderTitle.ZIndex = 5
+
+    local serverPlaceholderText = Instance.new("TextLabel")
+    serverPlaceholderText.Parent = serverPlaceholder
+    serverPlaceholderText.BackgroundTransparency = 1
+    serverPlaceholderText.Position = UDim2.new(0, 14, 0, 44)
+    serverPlaceholderText.Size = UDim2.new(1, -28, 0, 42)
+    serverPlaceholderText.Font = Enum.Font.Gotham
+    serverPlaceholderText.Text = "Server tools will be added here."
+    serverPlaceholderText.TextSize = 11
+    serverPlaceholderText.TextColor3 = State.activeTheme.TextSecondary
+    serverPlaceholderText.TextWrapped = true
+    serverPlaceholderText.TextXAlignment = Enum.TextXAlignment.Left
+    serverPlaceholderText.TextYAlignment = Enum.TextYAlignment.Top
+    serverPlaceholderText.ZIndex = 5
+
+    Fn.onThemeApply(function(nt, info)
+        Services.TweenService:Create(serverPlaceholder, info, {
+            BackgroundColor3 = nt.CardBg, BackgroundTransparency = nt.CardTrans
+        }):Play()
+        Services.TweenService:Create(serverPlaceholderStroke, info, {
+            Color = nt.CardStroke, Transparency = nt.StrokeTrans
+        }):Play()
+        Services.TweenService:Create(serverPlaceholderTitle, info, {TextColor3 = nt.TextPrimary}):Play()
+        Services.TweenService:Create(serverPlaceholderText, info, {TextColor3 = nt.TextSecondary}):Play()
+    end)
 
     local function setPlayerSubTabsOpen(open)
         State.playerSubTabsOpen = open
         UI.PlayerAllTab.Tab.Visible = open
         UI.FunctionSettingsTab.Tab.Visible = open
+        UI.ServerTab.Tab.Visible = open
         if UI.PlayerTab.Arrow then
             UI.PlayerTab.Arrow.Text = open and "v" or ">"
             Services.TweenService:Create(UI.PlayerTab.Arrow, TweenInfo.new(0.18), {
                 Rotation = open and 0 or -90,
             }):Play()
         end
-        if not open and (State.currentTab == UI.PlayerAllTab or State.currentTab == UI.FunctionSettingsTab) then
+        if not open and (
+            State.currentTab == UI.PlayerAllTab
+            or State.currentTab == UI.FunctionSettingsTab
+            or State.currentTab == UI.ServerTab
+        ) then
             UI.PlayerTab.Select()
         end
     end
@@ -3229,7 +3287,7 @@ scope(function()
     -- 1) COLOR PALETTE GUI
     local cpWin, cpBody, _, showCpWin = makePopupWindow(
         "ColorPaletteGui",
-        UDim2.new(0, 410, 0, 326),
+        UDim2.new(0, 410, 0, 380),
         UDim2.new(0.68, 0, 0.58, 0),
         "Color Palette",
         19,
@@ -3244,55 +3302,112 @@ scope(function()
     cpCard.BackgroundTransparency = t.CardTrans
     cpCard.BorderSizePixel = 0
     cpCard.ZIndex = 20
+    cpCard.ClipsDescendants = true
     Fn.addCorner(cpCard, 14)
     Fn.addSheen(cpCard, Cfg.SHEEN_CARD)
     local cpStroke = Fn.addStroke(cpCard, t.CardStroke, t.StrokeTrans, 1.3)
 
+    -- One circular hue/saturation wheel image (not a collection of decorative dots).
+    local cpWheel = Instance.new("ImageLabel")
+    cpWheel.Name = "ColorWheel"
+    cpWheel.Parent = cpCard
+    cpWheel.Position = UDim2.new(0, 10, 0, 8)
+    cpWheel.Size = UDim2.new(0, 104, 0, 104)
+    cpWheel.BackgroundTransparency = 1
+    cpWheel.BorderSizePixel = 0
+    cpWheel.Image = "rbxassetid://6020299385"
+    cpWheel.ScaleType = Enum.ScaleType.Fit
+    cpWheel.ZIndex = 21
+
+    local cpWheelHit = Instance.new("TextButton")
+    cpWheelHit.Name = "ColorWheelInput"
+    cpWheelHit.Parent = cpWheel
+    cpWheelHit.Size = UDim2.new(1, 0, 1, 0)
+    cpWheelHit.BackgroundTransparency = 1
+    cpWheelHit.BorderSizePixel = 0
+    cpWheelHit.Text = ""
+    cpWheelHit.AutoButtonColor = false
+    cpWheelHit.ZIndex = 23
+
     local cpPreview = Instance.new("Frame")
-    cpPreview.Parent = cpCard
-    cpPreview.Position = UDim2.new(0, 14, 0, 14)
-    cpPreview.Size = UDim2.new(0, 92, 0, 76)
+    cpPreview.Name = "SelectedColorPreview"
+    cpPreview.Parent = cpWheel
+    cpPreview.AnchorPoint = Vector2.new(0.5, 0.5)
+    cpPreview.Position = UDim2.new(0, 52, 0, 52)
+    cpPreview.Size = UDim2.new(0, 32, 0, 32)
     cpPreview.BackgroundColor3 = State.espColor
     cpPreview.BorderSizePixel = 0
-    cpPreview.ZIndex = 21
-    Fn.addCorner(cpPreview, 12)
-    local cpPreviewStroke = Fn.addStroke(cpPreview, Color3.fromRGB(255, 255, 255), 0.18, 2)
+    cpPreview.ZIndex = 24
+    cpPreview.Active = false
+    Fn.addCorner(cpPreview, "pill")
+    local cpPreviewStroke = Fn.addStroke(cpPreview, Color3.fromRGB(255, 255, 255), 0.12, 2)
 
-    local cpPreviewTitle = Instance.new("TextLabel")
-    cpPreviewTitle.Parent = cpPreview
-    cpPreviewTitle.BackgroundTransparency = 1
-    cpPreviewTitle.Position = UDim2.new(0, 4, 1, -22)
-    cpPreviewTitle.Size = UDim2.new(1, -8, 0, 16)
-    cpPreviewTitle.Font = Enum.Font.GothamBold
-    cpPreviewTitle.Text = "PREVIEW"
-    cpPreviewTitle.TextSize = 9
-    cpPreviewTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
-    cpPreviewTitle.TextStrokeTransparency = 0.45
-    cpPreviewTitle.ZIndex = 22
+    local cpRgbRow = Instance.new("Frame")
+    cpRgbRow.Name = "RGBInputRow"
+    cpRgbRow.Parent = cpCard
+    cpRgbRow.AnchorPoint = Vector2.new(1, 0)
+    cpRgbRow.Position = UDim2.new(1, -10, 0, 10)
+    cpRgbRow.Size = UDim2.new(0, 218, 0, 27)
+    cpRgbRow.BackgroundTransparency = 1
+    cpRgbRow.ZIndex = 24
 
-    local cpRgb = Instance.new("TextLabel")
-    cpRgb.Parent = cpCard
-    cpRgb.BackgroundTransparency = 1
-    cpRgb.Position = UDim2.new(0, 14, 0, 94)
-    cpRgb.Size = UDim2.new(0, 92, 0, 18)
-    cpRgb.Font = Enum.Font.GothamMedium
-    cpRgb.Text = "RGB 78, 218, 255"
-    cpRgb.TextSize = 9
-    cpRgb.TextColor3 = t.TextSecondary
-    cpRgb.TextXAlignment = Enum.TextXAlignment.Center
-    cpRgb.ZIndex = 21
+    local cpRgbBoxes = {}
+    local cpRgbStrokes = {}
+    local rgbChannels = {"R", "G", "B"}
+    local function getEspRgb()
+        return {
+            math.floor(State.espColor.R * 255 + 0.5),
+            math.floor(State.espColor.G * 255 + 0.5),
+            math.floor(State.espColor.B * 255 + 0.5),
+        }
+    end
+    for index, channel in ipairs(rgbChannels) do
+        local label = Instance.new("TextLabel")
+        label.Name = channel .. "Label"
+        label.Parent = cpRgbRow
+        label.BackgroundTransparency = 1
+        label.Position = UDim2.new(0, (index - 1) * 73, 0, 0)
+        label.Size = UDim2.new(0, 13, 1, 0)
+        label.Font = Enum.Font.GothamBold
+        label.Text = channel
+        label.TextSize = 10
+        label.TextColor3 = t.TextPrimary
+        label.TextXAlignment = Enum.TextXAlignment.Center
+        label.ZIndex = 25
+
+        local box = Instance.new("TextBox")
+        box.Name = channel .. "Input"
+        box.Parent = cpRgbRow
+        box.Position = UDim2.new(0, (index - 1) * 73 + 15, 0, 1)
+        box.Size = UDim2.new(0, 55, 0, 25)
+        box.BackgroundColor3 = t.InputBg
+        box.BackgroundTransparency = 0.08
+        box.BorderSizePixel = 0
+        box.ClearTextOnFocus = false
+        box.Text = ""
+        box.PlaceholderText = tostring(getEspRgb()[index])
+        box.Font = Enum.Font.GothamMedium
+        box.TextSize = 10
+        box.TextColor3 = t.TextPrimary
+        box.PlaceholderColor3 = t.TextSecondary
+        box.TextXAlignment = Enum.TextXAlignment.Center
+        box.ZIndex = 25
+        Fn.addCorner(box, 7)
+        cpRgbStrokes[index] = Fn.addStroke(box, t.CardStroke, t.StrokeTrans, 1)
+        cpRgbBoxes[index] = box
+    end
 
     local cpControls = Instance.new("Frame")
     cpControls.Parent = cpCard
-    cpControls.Position = UDim2.new(0, 120, 0, 12)
-    cpControls.Size = UDim2.new(1, -134, 0, 104)
+    cpControls.Position = UDim2.new(0, 124, 0, 36)
+    cpControls.Size = UDim2.new(1, -138, 0, 96)
     cpControls.BackgroundTransparency = 1
     cpControls.ZIndex = 21
 
     local cpSection = Instance.new("TextLabel")
     cpSection.Parent = cpCard
     cpSection.BackgroundTransparency = 1
-    cpSection.Position = UDim2.new(0, 14, 0, 124)
+    cpSection.Position = UDim2.new(0, 14, 0, 132)
     cpSection.Size = UDim2.new(1, -28, 0, 20)
     cpSection.Font = Enum.Font.GothamBold
     cpSection.Text = "16 COMMON COLOURS"
@@ -3303,15 +3418,15 @@ scope(function()
 
     local cpGrid = Instance.new("Frame")
     cpGrid.Parent = cpCard
-    cpGrid.Position = UDim2.new(0, 14, 0, 150)
-    cpGrid.Size = UDim2.new(1, -28, 0, 158)
+    cpGrid.Position = UDim2.new(0, 12, 0, 156)
+    cpGrid.Size = UDim2.new(1, -24, 0, 144)
     cpGrid.BackgroundTransparency = 1
     cpGrid.ZIndex = 21
 
     local cpGridLayout = Instance.new("UIGridLayout")
     cpGridLayout.Parent = cpGrid
-    cpGridLayout.CellSize = UDim2.new(0.25, -6, 0, 34)
-    cpGridLayout.CellPadding = UDim2.new(0, 8, 0, 7)
+    cpGridLayout.CellSize = UDim2.new(0.25, -9, 0, 30)
+    cpGridLayout.CellPadding = UDim2.new(0, 6, 0, 4)
     cpGridLayout.SortOrder = Enum.SortOrder.LayoutOrder
 
     local cpColors = {
@@ -3333,18 +3448,24 @@ scope(function()
         {"Black", Color3.fromRGB(28, 32, 42)},
     }
 
+    Fn.espColorButtonPreview = nil
     local cpContrastValue = 0.72
     local cpVisibilityValue = 0.55
     local cpSliderRefs = {}
+    local activePaletteSlider = nil
 
     local function applyEspPalette()
-        cpPreview.BackgroundColor3 = State.espColor
-        cpRgb.Text = string.format(
-            "RGB %d, %d, %d",
-            math.floor(State.espColor.R * 255 + 0.5),
-            math.floor(State.espColor.G * 255 + 0.5),
-            math.floor(State.espColor.B * 255 + 0.5)
-        )
+        local baseHue, baseSat, _ = State.espColor:ToHSV()
+        local previewColor = Color3.fromHSV(baseHue, baseSat, math.clamp(cpContrastValue, 0.05, 1))
+        cpPreview.BackgroundColor3 = previewColor
+        cpPreview.BackgroundTransparency = 1 - cpVisibilityValue
+        local rgb = getEspRgb()
+        for index, box in ipairs(cpRgbBoxes) do
+            box.PlaceholderText = tostring(rgb[index])
+        end
+        if Fn.espColorButtonPreview and Fn.espColorButtonPreview.Parent then
+            Fn.espColorButtonPreview.BackgroundColor3 = State.espColor
+        end
         local edge = math.floor(cpContrastValue * 255 + 0.5)
         local edgeColor = Color3.fromRGB(edge, edge, edge)
         for _, entry in pairs(State.espEntries) do
@@ -3362,11 +3483,84 @@ scope(function()
         Fn.saveConfig()
     end
 
+    local function commitRgbInputs()
+        local current = getEspRgb()
+        local nextRgb = {current[1], current[2], current[3]}
+        local anyEntered = false
+        for index, box in ipairs(cpRgbBoxes) do
+            local raw = string.gsub(box.Text, "%s+", "")
+            if raw ~= "" then
+                anyEntered = true
+                local value = tonumber(raw)
+                if not value or value < 0 or value > 255 or value % 1 ~= 0 then
+                    box.Text = ""
+                    box.PlaceholderText = "0-255"
+                    task.delay(1.2, function()
+                        if box and box.Parent then box.PlaceholderText = tostring(getEspRgb()[index]) end
+                    end)
+                    return
+                end
+                nextRgb[index] = value
+            end
+        end
+        if anyEntered then
+            State.espColor = Color3.fromRGB(nextRgb[1], nextRgb[2], nextRgb[3])
+            applyEspPalette()
+        end
+        for _, box in ipairs(cpRgbBoxes) do box.Text = "" end
+    end
+    for _, box in ipairs(cpRgbBoxes) do
+        box.FocusLost:Connect(commitRgbInputs)
+    end
+
+    local wheelDragging = false
+    local function selectWheelColor(screenPosition)
+        local center = cpWheelHit.AbsolutePosition + (cpWheelHit.AbsoluteSize / 2)
+        local radius = math.min(cpWheelHit.AbsoluteSize.X, cpWheelHit.AbsoluteSize.Y) * 0.49
+        local dx = screenPosition.X - center.X
+        local dy = screenPosition.Y - center.Y
+        local distance = math.sqrt(dx * dx + dy * dy)
+        if distance > radius then return end
+
+        local hue = (math.atan2(dy, dx) / (2 * math.pi)) % 1
+        local saturation = math.clamp(distance / radius, 0, 1)
+        State.espColor = Color3.fromHSV(hue, saturation, 1)
+        applyEspPalette()
+    end
+
+    cpWheelHit.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            wheelDragging = true
+            selectWheelColor(input.Position)
+        end
+    end)
+    cpWheelHit.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            wheelDragging = false
+        end
+    end)
+    Fn.track(Services.UserInputService.InputChanged:Connect(function(input)
+        if wheelDragging and (
+            input.UserInputType == Enum.UserInputType.MouseMovement
+            or input.UserInputType == Enum.UserInputType.Touch
+        ) then
+            selectWheelColor(input.Position)
+        end
+    end))
+    Fn.track(Services.UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            wheelDragging = false
+        end
+    end))
+
     local function makePaletteSlider(name, y, initialValue, description, callback)
         local holder = Instance.new("Frame")
         holder.Parent = cpControls
         holder.Position = UDim2.new(0, 0, 0, y)
-        holder.Size = UDim2.new(1, 0, 0, 48)
+        holder.Size = UDim2.new(1, 0, 0, 50)
         holder.BackgroundTransparency = 1
         holder.ZIndex = 22
 
@@ -3397,8 +3591,8 @@ scope(function()
 
         local track = Instance.new("TextButton")
         track.Parent = holder
-        track.Position = UDim2.new(0, 0, 0, 25)
-        track.Size = UDim2.new(1, 0, 0, 8)
+        track.Position = UDim2.new(0, 0, 0, 23)
+        track.Size = UDim2.new(1, 0, 0, 20)
         track.BackgroundColor3 = t.InputBg
         track.BorderSizePixel = 0
         track.Text = ""
@@ -3418,7 +3612,7 @@ scope(function()
         knob.Parent = track
         knob.AnchorPoint = Vector2.new(0.5, 0.5)
         knob.Position = UDim2.new(initialValue, 0, 0.5, 0)
-        knob.Size = UDim2.new(0, 13, 0, 13)
+        knob.Size = UDim2.new(0, 23, 0, 23)
         knob.BackgroundColor3 = t.TextPrimary
         knob.BorderSizePixel = 0
         knob.ZIndex = 25
@@ -3443,18 +3637,19 @@ scope(function()
         track.InputBegan:Connect(function(input)
             if input.UserInputType == Enum.UserInputType.MouseButton1
             or input.UserInputType == Enum.UserInputType.Touch then
+                activePaletteSlider = holder
                 State.sliderDragging = true
                 setFromInput(input)
-            end
-        end)
-        track.InputEnded:Connect(function(input)
-            if input.UserInputType == Enum.UserInputType.MouseButton1
-            or input.UserInputType == Enum.UserInputType.Touch then
-                State.sliderDragging = false
+                input.Changed:Connect(function()
+                    if input.UserInputState == Enum.UserInputState.End and activePaletteSlider == holder then
+                        activePaletteSlider = nil
+                        State.sliderDragging = false
+                    end
+                end)
             end
         end)
         Fn.track(Services.UserInputService.InputChanged:Connect(function(input)
-            if State.sliderDragging and (
+            if activePaletteSlider == holder and State.sliderDragging and (
                 input.UserInputType == Enum.UserInputType.MouseMovement
                 or input.UserInputType == Enum.UserInputType.Touch
             ) then
@@ -3469,7 +3664,7 @@ scope(function()
         cpContrastValue = v
         applyEspPalette()
     end)
-    makePaletteSlider("Visibility", 54, cpVisibilityValue, "Visibility", function(v)
+    makePaletteSlider("Visibility", 49, cpVisibilityValue, "Visibility", function(v)
         cpVisibilityValue = v
         applyEspPalette()
     end)
@@ -3504,8 +3699,25 @@ scope(function()
     Fn.onThemeApply(function(nt, info)
         Services.TweenService:Create(cpCard, info, {BackgroundColor3 = nt.CardBg, BackgroundTransparency = nt.CardTrans}):Play()
         Services.TweenService:Create(cpStroke, info, {Color = nt.CardStroke, Transparency = nt.StrokeTrans}):Play()
+        Services.TweenService:Create(cpPreviewStroke, info, {Color = nt.BorderLight}):Play()
         Services.TweenService:Create(cpSection, info, {TextColor3 = nt.TextPrimary}):Play()
-        Services.TweenService:Create(cpRgb, info, {TextColor3 = nt.TextSecondary}):Play()
+        for _, box in ipairs(cpRgbBoxes) do
+            Services.TweenService:Create(box, info, {
+                BackgroundColor3 = nt.InputBg,
+                TextColor3 = nt.TextPrimary,
+                PlaceholderColor3 = nt.TextSecondary
+            }):Play()
+        end
+        for _, stroke in ipairs(cpRgbStrokes) do
+            Services.TweenService:Create(stroke, info, {
+                Color = nt.CardStroke, Transparency = nt.StrokeTrans
+            }):Play()
+        end
+        for _, child in ipairs(cpRgbRow:GetChildren()) do
+            if child:IsA("TextLabel") then
+                Services.TweenService:Create(child, info, {TextColor3 = nt.TextPrimary}):Play()
+            end
+        end
         for _, slider in ipairs(cpSliderRefs) do
             Services.TweenService:Create(slider.Title, info, {TextColor3 = nt.TextPrimary}):Play()
             Services.TweenService:Create(slider.Value, info, {TextColor3 = nt.TextSecondary}):Play()
@@ -4681,8 +4893,25 @@ scope(function()
         addEspToggleRow(3, "ESP Health", function() return State.espHealthEnabled end, function(v) State.espHealthEnabled = v end)
 
         local espColorBtn = makePill(leftCol, "ESP Colour Change", UDim2.new(0, 10, 0, 174), UDim2.new(1, -20, 0, 38), true)
+        espColorBtn.TextXAlignment = Enum.TextXAlignment.Left
+        espColorBtn.Text = "   ESP Colour Change"
+        local espColorPreview = Instance.new("Frame")
+        espColorPreview.Name = "ESPColourPreview"
+        espColorPreview.Parent = espColorBtn
+        espColorPreview.AnchorPoint = Vector2.new(1, 0.5)
+        espColorPreview.Position = UDim2.new(1, -10, 0.5, 0)
+        espColorPreview.Size = UDim2.new(0, 22, 0, 22)
+        espColorPreview.BackgroundColor3 = State.espColor
+        espColorPreview.BorderSizePixel = 0
+        espColorPreview.ZIndex = espColorBtn.ZIndex + 1
+        Fn.addCorner(espColorPreview, "pill")
+        local espColorPreviewStroke = Fn.addStroke(espColorPreview, t.BorderLight, 0.08, 2)
+        Fn.espColorButtonPreview = espColorPreview
         espColorBtn.MouseButton1Click:Connect(function()
             Fn.openColorPalette()
+        end)
+        Fn.onThemeApply(function(nt, info)
+            Services.TweenService:Create(espColorPreviewStroke, info, {Color = nt.BorderLight}):Play()
         end)
 
         local rightCol = Instance.new("Frame")
