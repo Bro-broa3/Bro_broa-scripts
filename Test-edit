@@ -2435,7 +2435,7 @@ scope(function()
             local ringStroke = Fn.addStroke(ring, t.TextSecondary, 0.05, 1.6)
             table.insert(iconStrokes, ringStroke)
 
-            for deg = 0, 300, 60 do
+            for deg = 0, 315, 45 do
                 local rad = math.rad(deg)
                 local tooth = Instance.new("Frame")
                 tooth.Parent = gearWrap
