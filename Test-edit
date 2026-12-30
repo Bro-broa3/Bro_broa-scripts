@@ -2286,6 +2286,172 @@ scope(function()
             table.insert(iconParts, divider)
             table.insert(iconParts, dotTop)
             table.insert(iconParts, dotBot)
+                    elseif iconStyle == "main" then
+            local gridWrap = Instance.new("Frame")
+            gridWrap.Parent = btn
+            gridWrap.AnchorPoint = Vector2.new(0, 0.5)
+            gridWrap.Position = UDim2.new(0, 12, 0.5, 0)
+            gridWrap.Size = UDim2.new(0, 10, 0, 10)
+            gridWrap.BackgroundTransparency = 1
+            gridWrap.ZIndex = 5
+            gridWrap.Active = false
+
+            local coords = {
+                {0, 0}, {6, 0}, 
+                {0, 6}, {6, 6}, 
+            }
+            for _, pos in ipairs(coords) do
+                local cell = Instance.new("Frame")
+                cell.Parent = gridWrap
+                cell.Position = UDim2.new(0, pos[1], 0, pos[2])
+                cell.Size = UDim2.new(0, 4, 0, 4)
+                cell.BackgroundColor3 = t.TextSecondary
+                cell.BorderSizePixel = 0
+                cell.ZIndex = 5
+                cell.Active = false
+                Fn.addCorner(cell, 1)
+                table.insert(iconParts, cell)
+            end
+
+        elseif iconStyle == "players" then
+            local grpWrap = Instance.new("Frame")
+            grpWrap.Parent = btn
+            grpWrap.AnchorPoint = Vector2.new(0, 0.5)
+            grpWrap.Position = UDim2.new(0, 12, 0.5, 0)
+            grpWrap.Size = UDim2.new(0, 12, 0, 11)
+            grpWrap.BackgroundTransparency = 1
+            grpWrap.ZIndex = 5
+            grpWrap.Active = false
+
+            local backHead = Instance.new("Frame")
+            backHead.Parent = grpWrap
+            backHead.Position = UDim2.new(0, 8, 0, 2)
+            backHead.Size = UDim2.new(0, 3, 0, 3)
+            backHead.BackgroundColor3 = t.TextSecondary
+            backHead.BackgroundTransparency = 0.45
+            backHead.BorderSizePixel = 0
+            backHead.ZIndex = 5
+            backHead.Active = false
+            Fn.addCorner(backHead, "pill")
+
+            local backBody = Instance.new("Frame")
+            backBody.Parent = grpWrap
+            backBody.Position = UDim2.new(0, 7, 0, 6)
+            backBody.Size = UDim2.new(0, 5, 0, 4)
+            backBody.BackgroundColor3 = t.TextSecondary
+            backBody.BackgroundTransparency = 0.45
+            backBody.BorderSizePixel = 0
+            backBody.ZIndex = 5
+            backBody.Active = false
+            Fn.addCorner(backBody, "pill")
+
+            local frontHead = Instance.new("Frame")
+            frontHead.Parent = grpWrap
+            frontHead.Position = UDim2.new(0, 2, 0, 1)
+            frontHead.Size = UDim2.new(0, 4, 0, 4)
+            frontHead.BackgroundColor3 = t.TextSecondary
+            frontHead.BorderSizePixel = 0
+            frontHead.ZIndex = 6
+            frontHead.Active = false
+            Fn.addCorner(frontHead, "pill")
+
+            local frontBody = Instance.new("Frame")
+            frontBody.Parent = grpWrap
+            frontBody.Position = UDim2.new(0, 0, 0, 6)
+            frontBody.Size = UDim2.new(0, 8, 0, 4)
+            frontBody.BackgroundColor3 = t.TextSecondary
+            frontBody.BorderSizePixel = 0
+            frontBody.ZIndex = 6
+            frontBody.Active = false
+            Fn.addCorner(frontBody, "pill")
+
+            table.insert(iconParts, backHead)
+            table.insert(iconParts, backBody)
+            table.insert(iconParts, frontHead)
+            table.insert(iconParts, frontBody)
+
+        elseif iconStyle == "sliders" then
+            local slWrap = Instance.new("Frame")
+            slWrap.Parent = btn
+            slWrap.AnchorPoint = Vector2.new(0, 0.5)
+            slWrap.Position = UDim2.new(0, 12, 0.5, 0)
+            slWrap.Size = UDim2.new(0, 11, 0, 10)
+            slWrap.BackgroundTransparency = 1
+            slWrap.ZIndex = 5
+            slWrap.Active = false
+
+            local rows = {
+                { y = 2, knobX = 2 },
+                { y = 8, knobX = 6 },
+            }
+            for _, r in ipairs(rows) do
+                local track = Instance.new("Frame")
+                track.Parent = slWrap
+                track.AnchorPoint = Vector2.new(0, 0.5)
+                track.Position = UDim2.new(0, 0, 0, r.y)
+                track.Size = UDim2.new(1, 0, 0, 2)
+                track.BackgroundColor3 = t.TextSecondary
+                track.BackgroundTransparency = 0.45
+                track.BorderSizePixel = 0
+                track.ZIndex = 5
+                track.Active = false
+                Fn.addCorner(track, "pill")
+
+                local knob = Instance.new("Frame")
+                knob.Parent = slWrap
+                knob.AnchorPoint = Vector2.new(0, 0.5)
+                knob.Position = UDim2.new(0, r.knobX, 0, r.y)
+                knob.Size = UDim2.new(0, 4, 0, 4)
+                knob.BackgroundColor3 = t.TextSecondary
+                knob.BorderSizePixel = 0
+                knob.ZIndex = 6
+                knob.Active = false
+                Fn.addCorner(knob, "pill")
+
+                table.insert(iconParts, track)
+                table.insert(iconParts, knob)
+            end
+
+        elseif iconStyle == "settings" then
+            local gearWrap = Instance.new("Frame")
+            gearWrap.Parent = btn
+            gearWrap.AnchorPoint = Vector2.new(0, 0.5)
+            gearWrap.Position = UDim2.new(0, 12, 0.5, 0)
+            gearWrap.Size = UDim2.new(0, 11, 0, 11)
+            gearWrap.BackgroundTransparency = 1
+            gearWrap.ZIndex = 5
+            gearWrap.Active = false
+
+            local ring = Instance.new("Frame")
+            ring.Parent = gearWrap
+            ring.AnchorPoint = Vector2.new(0.5, 0.5)
+            ring.Position = UDim2.new(0.5, 0, 0.5, 0)
+            ring.Size = UDim2.new(0, 5, 0, 5)
+            ring.BackgroundTransparency = 1
+            ring.BorderSizePixel = 0
+            ring.ZIndex = 6
+            ring.Active = false
+            Fn.addCorner(ring, "pill")
+            local ringStroke = Fn.addStroke(ring, t.TextSecondary, 0.05, 1.6)
+            table.insert(iconStrokes, ringStroke)
+
+            for deg = 0, 300, 60 do
+                local rad = math.rad(deg)
+                local tooth = Instance.new("Frame")
+                tooth.Parent = gearWrap
+                tooth.AnchorPoint = Vector2.new(0.5, 0.5)
+                tooth.Position = UDim2.new(
+                    0.5, math.floor(math.cos(rad) * 4.2 + 0.5),
+                    0.5, math.floor(math.sin(rad) * 4.2 + 0.5)
+                )
+                tooth.Size = UDim2.new(0, 2, 0, 2)
+                tooth.Rotation = deg
+                tooth.BackgroundColor3 = t.TextSecondary
+                tooth.BorderSizePixel = 0
+                tooth.ZIndex = 5
+                tooth.Active = false
+                table.insert(iconParts, tooth)
+            end
         else
             local dot = Instance.new("Frame")
             dot.Parent = btn
@@ -2416,12 +2582,12 @@ scope(function()
         return tab
     end
 
-    UI.MainTab            = Fn.createTab("Main", "dot", 0, 1, false)
+    UI.MainTab            = Fn.createTab("Main", "main", 0, 1, false)
     UI.PlayerTab          = Fn.createTab("Player", "player", 0, 2, true)
-    UI.PlayerAllTab       = Fn.createTab("Player (All)", "dot", 1, 3, false)
-    UI.FunctionSettingsTab= Fn.createTab("Function Settings", "dot", 1, 4, false)
+    UI.PlayerAllTab       = Fn.createTab("Player (All)", "players", 1, 3, false)
+    UI.FunctionSettingsTab= Fn.createTab("Function Settings", "sliders", 1, 4, false)
     UI.ServerTab          = Fn.createTab("Server", "server", 0, 5, false)
-    UI.SettingsTab        = Fn.createTab("Settings", "ring", 0, 6, false)
+    UI.SettingsTab        = Fn.createTab("Settings", "settings", 0, 6, false)
     UI.Tab3D              = Fn.createTab("3D", "cube", 0, 7, false)
 
     local serverPlaceholder = Instance.new("Frame")
