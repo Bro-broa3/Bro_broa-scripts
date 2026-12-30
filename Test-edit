@@ -2230,6 +2230,62 @@ scope(function()
 
             table.insert(iconStrokes, s1)
             table.insert(iconStrokes, s2)
+                    elseif iconStyle == "server" then
+            local srvWrap = Instance.new("Frame")
+            srvWrap.Parent = btn
+            srvWrap.AnchorPoint = Vector2.new(0, 0.5)
+            srvWrap.Position = UDim2.new(0, 12, 0.5, 0)
+            srvWrap.Size = UDim2.new(0, 11, 0, 11)
+            srvWrap.BackgroundTransparency = 1
+            srvWrap.ZIndex = 5
+            srvWrap.Active = false
+
+            local box = Instance.new("Frame")
+            box.Parent = srvWrap
+            box.AnchorPoint = Vector2.new(0.5, 0.5)
+            box.Position = UDim2.new(0.5, 0, 0.5, 0)
+            box.Size = UDim2.new(0, 10, 0, 10)
+            box.BackgroundTransparency = 1
+            box.BorderSizePixel = 0
+            box.ZIndex = 5
+            box.Active = false
+            Fn.addCorner(box, 2)
+            local boxStroke = Fn.addStroke(box, t.TextSecondary, 0.05, 1.4)
+
+            local divider = Instance.new("Frame")
+            divider.Parent = box
+            divider.AnchorPoint = Vector2.new(0, 0.5)
+            divider.Position = UDim2.new(0, 0, 0.5, 0)
+            divider.Size = UDim2.new(1, 0, 0, 1)
+            divider.BackgroundColor3 = t.TextSecondary
+            divider.BorderSizePixel = 0
+            divider.ZIndex = 6
+            divider.Active = false
+
+            local dotTop = Instance.new("Frame")
+            dotTop.Parent = box
+            dotTop.Position = UDim2.new(0, 2, 0, 1)
+            dotTop.Size = UDim2.new(0, 2, 0, 2)
+            dotTop.BackgroundColor3 = t.TextSecondary
+            dotTop.BorderSizePixel = 0
+            dotTop.ZIndex = 6
+            dotTop.Active = false
+            Fn.addCorner(dotTop, "pill")
+
+            local dotBot = Instance.new("Frame")
+            dotBot.Parent = box
+            dotBot.Position = UDim2.new(0, 2, 0, 7)
+            dotBot.Size = UDim2.new(0, 2, 0, 2)
+            dotBot.BackgroundColor3 = t.TextSecondary
+            dotBot.BorderSizePixel = 0
+            dotBot.ZIndex = 6
+            dotBot.Active = false
+            Fn.addCorner(dotBot, "pill")
+
+            table.insert(iconStrokes, boxStroke)
+            table.insert(iconParts, divider)
+            table.insert(iconParts, dotTop)
+            table.insert(iconParts, dotBot)
         else
             local dot = Instance.new("Frame")
             dot.Parent = btn
@@ -2364,7 +2420,7 @@ scope(function()
     UI.PlayerTab          = Fn.createTab("Player", "player", 0, 2, true)
     UI.PlayerAllTab       = Fn.createTab("Player (All)", "dot", 1, 3, false)
     UI.FunctionSettingsTab= Fn.createTab("Function Settings", "dot", 1, 4, false)
-    UI.ServerTab          = Fn.createTab("Server", "dot", 0, 5, false)
+    UI.ServerTab          = Fn.createTab("Server", "server", 0, 5, false)
     UI.SettingsTab        = Fn.createTab("Settings", "ring", 0, 6, false)
     UI.Tab3D              = Fn.createTab("3D", "cube", 0, 7, false)
 
