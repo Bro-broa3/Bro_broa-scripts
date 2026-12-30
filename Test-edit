@@ -2585,56 +2585,395 @@ scope(function()
     UI.SettingsTab        = Fn.createTab("Settings", "settings", 0, 6, false)
     UI.Tab3D              = Fn.createTab("3D", "cube", 0, 7, false)
 
-    local serverPlaceholder = Instance.new("Frame")
-    serverPlaceholder.Name = "ServerPlaceholder"
-    serverPlaceholder.Parent = UI.ServerTab.Content
-    serverPlaceholder.Position = UDim2.new(0, 10, 0, 10)
-    serverPlaceholder.Size = UDim2.new(1, -20, 0, 112)
-    serverPlaceholder.BackgroundColor3 = State.activeTheme.CardBg
-    serverPlaceholder.BackgroundTransparency = State.activeTheme.CardTrans
-    serverPlaceholder.BorderSizePixel = 0
-    serverPlaceholder.ZIndex = 4
-    Fn.addCorner(serverPlaceholder, 14)
-    Fn.addSheen(serverPlaceholder, Cfg.SHEEN_CARD)
-    local serverPlaceholderStroke = Fn.addStroke(
-        serverPlaceholder, State.activeTheme.CardStroke, State.activeTheme.StrokeTrans, 1.3
-    )
+    -- ============================================
+    -- MINI SERVER HOPPER (BUILT-IN SERVER TAB)
+    -- ============================================
+    scope(function()
+        local TS = game:GetService("TeleportService")
+        local lp = Services.Players.LocalPlayer
+        local t = State.activeTheme
+        local gap = Cfg.GAP
 
-    local serverPlaceholderTitle = Instance.new("TextLabel")
-    serverPlaceholderTitle.Parent = serverPlaceholder
-    serverPlaceholderTitle.BackgroundTransparency = 1
-    serverPlaceholderTitle.Position = UDim2.new(0, 14, 0, 16)
-    serverPlaceholderTitle.Size = UDim2.new(1, -28, 0, 24)
-    serverPlaceholderTitle.Font = Enum.Font.GothamBold
-    serverPlaceholderTitle.Text = "SERVER"
-    serverPlaceholderTitle.TextSize = 14
-    serverPlaceholderTitle.TextColor3 = State.activeTheme.TextPrimary
-    serverPlaceholderTitle.TextXAlignment = Enum.TextXAlignment.Left
-    serverPlaceholderTitle.ZIndex = 5
+        local cachedServers = {}    -- 缓存拉取到的服务器列表（点 Filter 时不用重新联网）
+        local sortAscending = false -- false = 人数从多到少(↓)，true = 从少到多(↑)
+        local isFetching = false    -- 防止疯狂连点 Refresh 导致重复发请求
+        local actionBtns = {}       -- 登记顶部 4 个按钮，方便统一换肤
+        local serverRows = {}       -- 登记下面生成的每一条服务器卡片，方便统一换肤
 
-    local serverPlaceholderText = Instance.new("TextLabel")
-    serverPlaceholderText.Parent = serverPlaceholder
-    serverPlaceholderText.BackgroundTransparency = 1
-    serverPlaceholderText.Position = UDim2.new(0, 14, 0, 44)
-    serverPlaceholderText.Size = UDim2.new(1, -28, 0, 42)
-    serverPlaceholderText.Font = Enum.Font.Gotham
-    serverPlaceholderText.Text = "Server tools will be added here."
-    serverPlaceholderText.TextSize = 11
-    serverPlaceholderText.TextColor3 = State.activeTheme.TextSecondary
-    serverPlaceholderText.TextWrapped = true
-    serverPlaceholderText.TextXAlignment = Enum.TextXAlignment.Left
-    serverPlaceholderText.TextYAlignment = Enum.TextYAlignment.Top
-    serverPlaceholderText.ZIndex = 5
+        -- 1. 顶部操作区：2x2 网格放 4 个核心按钮（Rejoin / Server Hop / Refresh / Leave）
+        local topBar = Instance.new("Frame")
+        topBar.Name = "ServerActions"
+        topBar.Parent = UI.ServerTab.Content
+        topBar.Size = UDim2.new(1, 0, 0, 74)
+        topBar.BackgroundTransparency = 1
+        topBar.ZIndex = 4
 
-    Fn.onThemeApply(function(nt, info)
-        Services.TweenService:Create(serverPlaceholder, info, {
-            BackgroundColor3 = nt.CardBg, BackgroundTransparency = nt.CardTrans
-        }):Play()
-        Services.TweenService:Create(serverPlaceholderStroke, info, {
-            Color = nt.CardStroke, Transparency = nt.StrokeTrans
-        }):Play()
-        Services.TweenService:Create(serverPlaceholderTitle, info, {TextColor3 = nt.TextPrimary}):Play()
-        Services.TweenService:Create(serverPlaceholderText, info, {TextColor3 = nt.TextSecondary}):Play()
+        local function makeActionBtn(text, pos, size, accentKey, onClick)
+            local btn = Instance.new("TextButton")
+            btn.Parent = topBar
+            btn.Position = pos
+            btn.Size = size
+            btn.BackgroundColor3 = t[accentKey] or t.AccentPrimary
+            btn.BackgroundTransparency = 0.12
+            btn.BorderSizePixel = 0
+            btn.Font = Enum.Font.GothamBold
+            btn.Text = text
+            btn.TextSize = 12
+            btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+            btn.AutoButtonColor = false
+            btn.ZIndex = 5
+            Fn.addCorner(btn, 10)
+            Fn.addSheen(btn, Cfg.SHEEN_CARD)
+            local st = Fn.addStroke(btn, t.BorderLight, 0.58, 1.2)
+
+            btn.MouseEnter:Connect(function()
+                Services.TweenService:Create(btn, TweenInfo.new(0.14), {
+                    BackgroundTransparency = 0.0,
+                }):Play()
+            end)
+            btn.MouseLeave:Connect(function()
+                Services.TweenService:Create(btn, TweenInfo.new(0.14), {
+                    BackgroundTransparency = 0.12,
+                }):Play()
+            end)
+            btn.MouseButton1Click:Connect(onClick)
+
+            table.insert(actionBtns, { Btn = btn, Stroke = st, Accent = accentKey })
+            return btn
+        end
+
+        local halfW = UDim2.new(0.5, -4, 0, 33)
+
+        -- 2. 下半部分：玻璃卡片容器（放“其他服务器”列表 + 升降序 Filter）
+        local listCard = Instance.new("Frame")
+        listCard.Name = "ServerListCard"
+        listCard.Parent = UI.ServerTab.Content
+        listCard.Position = UDim2.new(0, 0, 0, 74 + gap)
+        listCard.Size = UDim2.new(1, 0, 1, -(74 + gap))
+        listCard.BackgroundColor3 = t.CardBg
+        listCard.BackgroundTransparency = t.CardTrans
+        listCard.BorderSizePixel = 0
+        listCard.ClipsDescendants = true
+        listCard.ZIndex = 4
+        Fn.addCorner(listCard, Cfg.CARD_CORNER_RADIUS)
+        Fn.addSheen(listCard, Cfg.SHEEN_CARD)
+        local listStroke = Fn.addStroke(listCard, t.CardStroke, t.StrokeTrans, 1.3)
+
+        -- 列表顶栏：左边标题 + 右边 Filter 排序按钮
+        local header = Instance.new("Frame")
+        header.Parent = listCard
+        header.Position = UDim2.new(0, 10, 0, 8)
+        header.Size = UDim2.new(1, -20, 0, 28)
+        header.BackgroundTransparency = 1
+        header.ZIndex = 5
+
+        local listTitle = Instance.new("TextLabel")
+        listTitle.Parent = header
+        listTitle.BackgroundTransparency = 1
+        listTitle.Size = UDim2.new(0.58, 0, 1, 0)
+        listTitle.Font = Enum.Font.GothamBold
+        listTitle.Text = "OTHER SERVERS (0)"
+        listTitle.TextSize = 11.5
+        listTitle.TextColor3 = t.TextPrimary
+        listTitle.TextXAlignment = Enum.TextXAlignment.Left
+        listTitle.TextTruncate = Enum.TextTruncate.AtEnd
+        listTitle.ZIndex = 6
+
+        local filterBtn = Instance.new("TextButton")
+        filterBtn.Parent = header
+        filterBtn.AnchorPoint = Vector2.new(1, 0.5)
+        filterBtn.Position = UDim2.new(1, 0, 0.5, 0)
+        filterBtn.Size = UDim2.new(0, 114, 0, 26)
+        filterBtn.BackgroundColor3 = t.InputBg
+        filterBtn.BackgroundTransparency = 0.06
+        filterBtn.BorderSizePixel = 0
+        filterBtn.Font = Enum.Font.GothamBold
+        filterBtn.Text = "Players: High ↓"
+        filterBtn.TextSize = 11
+        filterBtn.TextColor3 = t.AccentCyan
+        filterBtn.AutoButtonColor = false
+        filterBtn.ZIndex = 6
+        Fn.addCorner(filterBtn, 8)
+        local filterStroke = Fn.addStroke(filterBtn, t.CardStroke, t.StrokeTrans, 1.2)
+
+        -- 滚动列表区域
+        local srvScroll = Instance.new("ScrollingFrame")
+        srvScroll.Parent = listCard
+        srvScroll.Position = UDim2.new(0, 8, 0, 42)
+        srvScroll.Size = UDim2.new(1, -16, 1, -50)
+        srvScroll.BackgroundTransparency = 1
+        srvScroll.BorderSizePixel = 0
+        srvScroll.ScrollBarThickness = 2
+        srvScroll.ScrollBarImageColor3 = t.TextSecondary
+        srvScroll.ScrollBarImageTransparency = 0.6
+        srvScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+        srvScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+        srvScroll.ZIndex = 5
+
+        local srvLayout = Instance.new("UIListLayout")
+        srvLayout.Parent = srvScroll
+        srvLayout.SortOrder = Enum.SortOrder.LayoutOrder
+        srvLayout.Padding = UDim.new(0, 6)
+        Fn.addPadding(srvScroll, 2, 4, 2, 4)
+
+        local statusLbl = Instance.new("TextLabel")
+        statusLbl.Parent = listCard
+        statusLbl.BackgroundTransparency = 1
+        statusLbl.Position = UDim2.new(0, 12, 0, 56)
+        statusLbl.Size = UDim2.new(1, -24, 0, 26)
+        statusLbl.Font = Enum.Font.GothamSemibold
+        statusLbl.Text = "Loading servers..."
+        statusLbl.TextSize = 11.5
+        statusLbl.TextColor3 = t.TextSecondary
+        statusLbl.Visible = true
+        statusLbl.ZIndex = 6
+
+        -- 3. 联网函数：从 Roblox 官方接口拿当前游戏的公开服务器列表
+        local function fetchServersFromApi()
+            local url = "https://games.roblox.com/v1/games/" .. tostring(game.PlaceId) .. "/servers/Public?limit=100"
+            local ok, raw = pcall(function()
+                return game:HttpGet(url)
+            end)
+            if not ok or type(raw) ~= "string" then
+                return nil
+            end
+            local decOk, data = pcall(function()
+                return Services.HttpService:JSONDecode(raw)
+            end)
+            if decOk and type(data) == "table" and type(data.data) == "table" then
+                return data.data
+            end
+            return nil
+        end
+
+        -- 4. 渲染函数：根据当前升序/降序，把缓存里的服务器画成一行行小卡片
+        local function renderServerList()
+            if not srvScroll or not srvScroll.Parent then return end
+
+            -- 清掉旧卡片和旧登记表
+            for _, child in ipairs(srvScroll:GetChildren()) do
+                if child:IsA("Frame") then child:Destroy() end
+            end
+            table.clear(serverRows)
+
+            -- 按人数排序（sortAscending 为 true 时少的排前面，false 时多的排前面）
+            table.sort(cachedServers, function(a, b)
+                local pa = a.playing or 0
+                local pb = b.playing or 0
+                if sortAscending then
+                    return pa < pb
+                else
+                    return pa > pb
+                end
+            end)
+
+            local ct = State.activeTheme
+            listTitle.Text = string.format("OTHER SERVERS (%d)", #cachedServers)
+            statusLbl.Visible = (#cachedServers == 0)
+            if #cachedServers == 0 then
+                statusLbl.Text = "No public servers found"
+                return
+            end
+
+            for idx, srv in ipairs(cachedServers) do
+                local isCurrent = (srv.id == game.JobId)
+
+                local row = Instance.new("Frame")
+                row.LayoutOrder = idx
+                row.Parent = srvScroll
+                row.Size = UDim2.new(1, 0, 0, 48)
+                row.BackgroundColor3 = ct.InputBg
+                row.BackgroundTransparency = 0.08
+                row.BorderSizePixel = 0
+                row.ZIndex = 6
+                Fn.addCorner(row, 10)
+                local rStroke = Fn.addStroke(row, isCurrent and ct.AccentGreen or ct.CardStroke, isCurrent and 0.25 or ct.StrokeTrans, 1.2)
+
+                -- 上行文字：人数 + 延迟（如果有）
+                local pingTxt = srv.ping and ("  |  " .. tostring(math.floor(srv.ping)) .. " ms") or ""
+                local infoLbl = Instance.new("TextLabel")
+                infoLbl.Parent = row
+                infoLbl.BackgroundTransparency = 1
+                infoLbl.Position = UDim2.new(0, 10, 0, 6)
+                infoLbl.Size = UDim2.new(1, -86, 0, 18)
+                infoLbl.Font = Enum.Font.GothamBold
+                infoLbl.Text = string.format("Players: %d/%d%s", srv.playing or 0, srv.maxPlayers or 0, pingTxt)
+                infoLbl.TextSize = 11.5
+                infoLbl.TextColor3 = ct.TextPrimary
+                infoLbl.TextXAlignment = Enum.TextXAlignment.Left
+                infoLbl.TextTruncate = Enum.TextTruncate.AtEnd
+                infoLbl.ZIndex = 7
+
+                -- 下行文字：Job ID（太长自动显示省略号）
+                local idLbl = Instance.new("TextLabel")
+                idLbl.Parent = row
+                idLbl.BackgroundTransparency = 1
+                idLbl.Position = UDim2.new(0, 10, 0, 25)
+                idLbl.Size = UDim2.new(1, -86, 0, 16)
+                idLbl.Font = Enum.Font.GothamMedium
+                idLbl.Text = isCurrent and "Current Server" or ("ID: " .. tostring(srv.id or "N/A"))
+                idLbl.TextSize = 10
+                idLbl.TextColor3 = isCurrent and ct.AccentGreen or ct.TextSecondary
+                idLbl.TextXAlignment = Enum.TextXAlignment.Left
+                idLbl.TextTruncate = Enum.TextTruncate.AtEnd
+                idLbl.ZIndex = 7
+
+                -- 右侧 Join 按钮（如果你已经在当前服，就显示 Here）
+                local jBtn = Instance.new("TextButton")
+                jBtn.Parent = row
+                jBtn.AnchorPoint = Vector2.new(1, 0.5)
+                jBtn.Position = UDim2.new(1, -8, 0.5, 0)
+                jBtn.Size = UDim2.new(0, 64, 0, 28)
+                jBtn.BackgroundColor3 = isCurrent and Color3.fromRGB(92, 100, 120) or ct.AccentPrimary
+                jBtn.BackgroundTransparency = 0.08
+                jBtn.BorderSizePixel = 0
+                jBtn.Font = Enum.Font.GothamBold
+                jBtn.Text = isCurrent and "Here" or "Join"
+                jBtn.TextSize = 11
+                jBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+                jBtn.AutoButtonColor = false
+                jBtn.ZIndex = 7
+                Fn.addCorner(jBtn, 8)
+
+                jBtn.MouseButton1Click:Connect(function()
+                    if isCurrent then
+                        Fn.notify("Server", "You are already in this server", "AccentCyan", 1.8)
+                        return
+                    end
+                    Fn.notify("Joining Server", "Teleporting...", "AccentPrimary", 2.0)
+                    pcall(function()
+                        TS:TeleportToPlaceInstance(game.PlaceId, srv.id, lp)
+                    end)
+                end)
+
+                table.insert(serverRows, {
+                    Row = row, Stroke = rStroke, Info = infoLbl,
+                    Id = idLbl, Btn = jBtn, IsCurrent = isCurrent,
+                })
+            end
+        end
+
+        -- 5. 异步刷新函数（后台拉取，不卡主界面）
+        local function refreshServerList(silent)
+            if isFetching then return end
+            isFetching = true
+            statusLbl.Text = "Loading servers..."
+            statusLbl.Visible = (#cachedServers == 0)
+
+            task.spawn(function()
+                local list = fetchServersFromApi()
+                isFetching = false
+                if not list then
+                    if not silent then
+                        Fn.notify("Refresh Failed", "Could not fetch servers (rate limited?)", "AccentRed", 2.2)
+                    end
+                    if #cachedServers == 0 then
+                        statusLbl.Text = "Failed to load servers - tap Refresh"
+                        statusLbl.Visible = true
+                    end
+                    return
+                end
+                cachedServers = list
+                renderServerList()
+                if not silent then
+                    Fn.notify("Refreshed", string.format("Found %d public servers", #cachedServers), "AccentGreen", 1.8)
+                end
+            end)
+        end
+
+        -- 6. 绑定顶部的 4 个核心按钮
+        -- [左上] Rejoin：重进当前房间（原 PlaceId + 原 JobId）
+        makeActionBtn("Rejoin", UDim2.new(0, 0, 0, 0), halfW, "AccentGreen", function()
+            Fn.notify("Rejoining", "Reconnecting to current server...", "AccentGreen", 2.0)
+            pcall(function()
+                if #Services.Players:GetPlayers() <= 1 then
+                    TS:Teleport(game.PlaceId, lp)
+                else
+                    TS:TeleportToPlaceInstance(game.PlaceId, game.JobId, lp)
+                end
+            end)
+        end)
+
+        -- [右上] Server Hop：随机跳去一个“非当前、且没满人”的其他服务器
+        makeActionBtn("Server Hop", UDim2.new(0.5, 4, 0, 0), halfW, "AccentPrimary", function()
+            Fn.notify("Server Hop", "Searching for another server...", "AccentCyan", 2.0)
+            task.spawn(function()
+                local pool = (#cachedServers > 0) and cachedServers or (fetchServersFromApi() or {})
+                local valid = {}
+                for _, s in ipairs(pool) do
+                    if s.id and s.id ~= game.JobId and (s.playing or 0) < (s.maxPlayers or 1) then
+                        table.insert(valid, s)
+                    end
+                end
+                if #valid > 0 then
+                    local pick = valid[math.random(1, #valid)]
+                    pcall(function()
+                        TS:TeleportToPlaceInstance(game.PlaceId, pick.id, lp)
+                    end)
+                else
+                    -- 兜底：如果列表里没找到合适服，交给 Roblox 随机分配
+                    pcall(function()
+                        TS:Teleport(game.PlaceId, lp)
+                    end)
+                end
+            end)
+        end)
+
+        -- [左下] Refresh：重新从 Roblox API 拉取列表
+        makeActionBtn("Refresh", UDim2.new(0, 0, 0, 41), halfW, "AccentCyan", function()
+            refreshServerList(false)
+        end)
+
+        -- [右下] Leave Game：直接退出游戏（Shutdown + Kick 双保险）
+        makeActionBtn("Leave Game", UDim2.new(0.5, 4, 0, 41), halfW, "AccentRed", function()
+            pcall(function() game:Shutdown() end)
+            task.delay(0.3, function()
+                pcall(function()
+                    if lp then lp:Kick("Left game") end
+                end)
+            end)
+        end)
+
+        -- 7. 绑定 Filter 升降序切换按钮（秒排，不重发网络请求）
+        filterBtn.MouseButton1Click:Connect(function()
+            sortAscending = not sortAscending
+            filterBtn.Text = sortAscending and "Players: Low ↑" or "Players: High ↓"
+            renderServerList()
+        end)
+
+        -- 8. 接入 Broa 皮肤换肤引擎
+        Fn.onThemeApply(function(nt, info)
+            srvScroll.ScrollBarImageColor3 = nt.TextSecondary
+            Services.TweenService:Create(listCard, info, { BackgroundColor3 = nt.CardBg, BackgroundTransparency = nt.CardTrans }):Play()
+            Services.TweenService:Create(listStroke, info, { Color = nt.CardStroke, Transparency = nt.StrokeTrans }):Play()
+            Services.TweenService:Create(listTitle, info, { TextColor3 = nt.TextPrimary }):Play()
+            Services.TweenService:Create(statusLbl, info, { TextColor3 = nt.TextSecondary }):Play()
+            Services.TweenService:Create(filterBtn, info, { BackgroundColor3 = nt.InputBg, TextColor3 = nt.AccentCyan }):Play()
+            Services.TweenService:Create(filterStroke, info, { Color = nt.CardStroke, Transparency = nt.StrokeTrans }):Play()
+
+            for _, a in ipairs(actionBtns) do
+                Services.TweenService:Create(a.Btn, info, { BackgroundColor3 = nt[a.Accent] or nt.AccentPrimary }):Play()
+                Services.TweenService:Create(a.Stroke, info, { Color = nt.BorderLight }):Play()
+            end
+
+            for _, r in ipairs(serverRows) do
+                if r.Row and r.Row.Parent then
+                    Services.TweenService:Create(r.Row, info, { BackgroundColor3 = nt.InputBg }):Play()
+                    Services.TweenService:Create(r.Stroke, info, {
+                        Color = r.IsCurrent and nt.AccentGreen or nt.CardStroke,
+                        Transparency = r.IsCurrent and 0.25 or nt.StrokeTrans,
+                    }):Play()
+                    Services.TweenService:Create(r.Info, info, { TextColor3 = nt.TextPrimary }):Play()
+                    Services.TweenService:Create(r.Id, info, { TextColor3 = r.IsCurrent and nt.AccentGreen or nt.TextSecondary }):Play()
+                    if not r.IsCurrent then
+                        Services.TweenService:Create(r.Btn, info, { BackgroundColor3 = nt.AccentPrimary }):Play()
+                    end
+                end
+            end
+        end)
+
+        -- 静默预加载一次服务器列表（silent = true，刚开脚本时不弹打扰人的通知）
+        refreshServerList(true)
     end)
 
     local function setPlayerSubTabsOpen(open)
