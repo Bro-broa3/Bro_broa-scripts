@@ -2433,7 +2433,6 @@ scope(function()
         if not open and (
             State.currentTab == UI.PlayerAllTab
             or State.currentTab == UI.FunctionSettingsTab
-            or State.currentTab == UI.ServerTab
         ) then
             UI.PlayerTab.Select()
         end
