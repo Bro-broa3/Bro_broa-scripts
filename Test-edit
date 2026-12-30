@@ -63,7 +63,6 @@ local Cfg = {
     THEME_LIST_GAP       = 4,
     PILL_BASE_SIZE       = UDim2.new(0, 174, 0, 36),
     PILL_HOVER_SIZE      = UDim2.new(0, 192, 0, 40),
-    CYCLE_SECONDS        = 45,
     DEFAULT_WALKSPEED    = 16,
     MAX_WALKSPEED        = 200,
     DEFAULT_JUMPPOWER    = 50,
@@ -418,7 +417,6 @@ local State = {
     dragInput         = nil,
     fpsFrames         = 0,
     fpsAccum          = 0,
-    cycleStart        = os.clock(),
     playerStats       = {
         Gravity   = { Pct = 0, Enabled = false },
         WalkSpeed = { Pct = 0, Enabled = false },
@@ -494,9 +492,6 @@ scope(function()
     end
 
     function Fn.addCorner(parent, radius)
-        local c = Instance.new("UICorner")
-        c.Name = "Corner"
-        c:Destroy()
         local corner = Instance.new("UICorner")
         corner.CornerRadius = (radius == "pill") and UDim.new(1, 0) or UDim.new(0, radius)
         corner.Parent = parent
@@ -4466,7 +4461,6 @@ scope(function()
     searchBox.PlaceholderColor3 = t.TextSecondary
     searchBox.Text = ""
     searchBox.TextSize = 12
-    searchBox.TextXAlignment = Enum.TextXAlignment.Left
     searchBox.TextColor3 = t.TextPrimary
     searchBox.TextXAlignment = Enum.TextXAlignment.Left
     searchBox.ClearTextOnFocus = false
