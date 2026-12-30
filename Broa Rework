@@ -63,7 +63,6 @@ local Cfg = {
     THEME_LIST_GAP       = 4,
     PILL_BASE_SIZE       = UDim2.new(0, 174, 0, 36),
     PILL_HOVER_SIZE      = UDim2.new(0, 192, 0, 40),
-    CYCLE_SECONDS        = 45,
     DEFAULT_WALKSPEED    = 16,
     MAX_WALKSPEED        = 200,
     DEFAULT_JUMPPOWER    = 50,
@@ -418,7 +417,6 @@ local State = {
     dragInput         = nil,
     fpsFrames         = 0,
     fpsAccum          = 0,
-    cycleStart        = os.clock(),
     playerStats       = {
         Gravity   = { Pct = 0, Enabled = false },
         WalkSpeed = { Pct = 0, Enabled = false },
@@ -494,9 +492,6 @@ scope(function()
     end
 
     function Fn.addCorner(parent, radius)
-        local c = Instance.new("UICorner")
-        c.Name = "Corner"
-        c:Destroy()
         local corner = Instance.new("UICorner")
         corner.CornerRadius = (radius == "pill") and UDim.new(1, 0) or UDim.new(0, radius)
         corner.Parent = parent
@@ -2230,6 +2225,340 @@ scope(function()
 
             table.insert(iconStrokes, s1)
             table.insert(iconStrokes, s2)
+        elseif iconStyle == "server" then
+            local srvWrap = Instance.new("Frame")
+            srvWrap.Parent = btn
+            srvWrap.AnchorPoint = Vector2.new(0, 0.5)
+            srvWrap.Position = UDim2.new(0, 12, 0.5, 0)
+            srvWrap.Size = UDim2.new(0, 11, 0, 11)
+            srvWrap.BackgroundTransparency = 1
+            srvWrap.ZIndex = 5
+            srvWrap.Active = false
+
+            local box = Instance.new("Frame")
+            box.Parent = srvWrap
+            box.AnchorPoint = Vector2.new(0.5, 0.5)
+            box.Position = UDim2.new(0.5, 0, 0.5, 0)
+            box.Size = UDim2.new(0, 10, 0, 10)
+            box.BackgroundTransparency = 1
+            box.BorderSizePixel = 0
+            box.ZIndex = 5
+            box.Active = false
+            Fn.addCorner(box, 2)
+            local boxStroke = Fn.addStroke(box, t.TextSecondary, 0.05, 1.4)
+
+            local divider = Instance.new("Frame")
+            divider.Parent = box
+            divider.AnchorPoint = Vector2.new(0, 0.5)
+            divider.Position = UDim2.new(0, 0, 0.5, 0)
+            divider.Size = UDim2.new(1, 0, 0, 1)
+            divider.BackgroundColor3 = t.TextSecondary
+            divider.BorderSizePixel = 0
+            divider.ZIndex = 6
+            divider.Active = false
+
+            local dotTop = Instance.new("Frame")
+            dotTop.Parent = box
+            dotTop.Position = UDim2.new(0, 2, 0, 1)
+            dotTop.Size = UDim2.new(0, 2, 0, 2)
+            dotTop.BackgroundColor3 = t.TextSecondary
+            dotTop.BorderSizePixel = 0
+            dotTop.ZIndex = 6
+            dotTop.Active = false
+            Fn.addCorner(dotTop, "pill")
+
+            local dotBot = Instance.new("Frame")
+            dotBot.Parent = box
+            dotBot.Position = UDim2.new(0, 2, 0, 7)
+            dotBot.Size = UDim2.new(0, 2, 0, 2)
+            dotBot.BackgroundColor3 = t.TextSecondary
+            dotBot.BorderSizePixel = 0
+            dotBot.ZIndex = 6
+            dotBot.Active = false
+            Fn.addCorner(dotBot, "pill")
+
+            table.insert(iconStrokes, boxStroke)
+            table.insert(iconParts, divider)
+            table.insert(iconParts, dotTop)
+            table.insert(iconParts, dotBot)
+        elseif iconStyle == "main" then
+            local gridWrap = Instance.new("Frame")
+            gridWrap.Parent = btn
+            gridWrap.AnchorPoint = Vector2.new(0, 0.5)
+            gridWrap.Position = UDim2.new(0, 12, 0.5, 0)
+            gridWrap.Size = UDim2.new(0, 10, 0, 10)
+            gridWrap.BackgroundTransparency = 1
+            gridWrap.ZIndex = 5
+            gridWrap.Active = false
+
+            local coords = {
+                {0, 0}, {6, 0}, 
+                {0, 6}, {6, 6}, 
+            }
+            for _, pos in ipairs(coords) do
+                local cell = Instance.new("Frame")
+                cell.Parent = gridWrap
+                cell.Position = UDim2.new(0, pos[1], 0, pos[2])
+                cell.Size = UDim2.new(0, 4, 0, 4)
+                cell.BackgroundColor3 = t.TextSecondary
+                cell.BorderSizePixel = 0
+                cell.ZIndex = 5
+                cell.Active = false
+                Fn.addCorner(cell, 1)
+                table.insert(iconParts, cell)
+            end
+
+        elseif iconStyle == "players" then
+            local grpWrap = Instance.new("Frame")
+            grpWrap.Parent = btn
+            grpWrap.AnchorPoint = Vector2.new(0, 0.5)
+            grpWrap.Position = UDim2.new(0, 12, 0.5, 0)
+            grpWrap.Size = UDim2.new(0, 12, 0, 11)
+            grpWrap.BackgroundTransparency = 1
+            grpWrap.ZIndex = 5
+            grpWrap.Active = false
+
+            local backHead = Instance.new("Frame")
+            backHead.Parent = grpWrap
+            backHead.Position = UDim2.new(0, 8, 0, 2)
+            backHead.Size = UDim2.new(0, 3, 0, 3)
+            backHead.BackgroundColor3 = t.TextSecondary
+            backHead.BackgroundTransparency = 0.45
+            backHead.BorderSizePixel = 0
+            backHead.ZIndex = 5
+            backHead.Active = false
+            Fn.addCorner(backHead, "pill")
+
+            local backBody = Instance.new("Frame")
+            backBody.Parent = grpWrap
+            backBody.Position = UDim2.new(0, 7, 0, 6)
+            backBody.Size = UDim2.new(0, 5, 0, 4)
+            backBody.BackgroundColor3 = t.TextSecondary
+            backBody.BackgroundTransparency = 0.45
+            backBody.BorderSizePixel = 0
+            backBody.ZIndex = 5
+            backBody.Active = false
+            Fn.addCorner(backBody, "pill")
+
+            local frontHead = Instance.new("Frame")
+            frontHead.Parent = grpWrap
+            frontHead.Position = UDim2.new(0, 2, 0, 1)
+            frontHead.Size = UDim2.new(0, 4, 0, 4)
+            frontHead.BackgroundColor3 = t.TextSecondary
+            frontHead.BorderSizePixel = 0
+            frontHead.ZIndex = 6
+            frontHead.Active = false
+            Fn.addCorner(frontHead, "pill")
+
+            local frontBody = Instance.new("Frame")
+            frontBody.Parent = grpWrap
+            frontBody.Position = UDim2.new(0, 0, 0, 6)
+            frontBody.Size = UDim2.new(0, 8, 0, 4)
+            frontBody.BackgroundColor3 = t.TextSecondary
+            frontBody.BorderSizePixel = 0
+            frontBody.ZIndex = 6
+            frontBody.Active = false
+            Fn.addCorner(frontBody, "pill")
+
+            table.insert(iconParts, backHead)
+            table.insert(iconParts, backBody)
+            table.insert(iconParts, frontHead)
+            table.insert(iconParts, frontBody)
+
+        elseif iconStyle == "sliders" then
+            local slWrap = Instance.new("Frame")
+            slWrap.Parent = btn
+            slWrap.AnchorPoint = Vector2.new(0, 0.5)
+            slWrap.Position = UDim2.new(0, 12, 0.5, 0)
+            slWrap.Size = UDim2.new(0, 11, 0, 10)
+            slWrap.BackgroundTransparency = 1
+            slWrap.ZIndex = 5
+            slWrap.Active = false
+
+            local rows = {
+                { y = 2, knobX = 2 },
+                { y = 8, knobX = 6 },
+            }
+            for _, r in ipairs(rows) do
+                local track = Instance.new("Frame")
+                track.Parent = slWrap
+                track.AnchorPoint = Vector2.new(0, 0.5)
+                track.Position = UDim2.new(0, 0, 0, r.y)
+                track.Size = UDim2.new(1, 0, 0, 2)
+                track.BackgroundColor3 = t.TextSecondary
+                track.BackgroundTransparency = 0.45
+                track.BorderSizePixel = 0
+                track.ZIndex = 5
+                track.Active = false
+                Fn.addCorner(track, "pill")
+
+                local knob = Instance.new("Frame")
+                knob.Parent = slWrap
+                knob.AnchorPoint = Vector2.new(0, 0.5)
+                knob.Position = UDim2.new(0, r.knobX, 0, r.y)
+                knob.Size = UDim2.new(0, 4, 0, 4)
+                knob.BackgroundColor3 = t.TextSecondary
+                knob.BorderSizePixel = 0
+                knob.ZIndex = 6
+                knob.Active = false
+                Fn.addCorner(knob, "pill")
+
+                table.insert(iconParts, track)
+                table.insert(iconParts, knob)
+            end
+
+        elseif iconStyle == "settings" then
+            local gearWrap = Instance.new("Frame")
+            gearWrap.Parent = btn
+            gearWrap.AnchorPoint = Vector2.new(0, 0.5)
+            gearWrap.Position = UDim2.new(0, 12, 0.5, 0)
+            gearWrap.Size = UDim2.new(0, 11, 0, 11)
+            gearWrap.BackgroundTransparency = 1
+            gearWrap.ZIndex = 5
+            gearWrap.Active = false
+
+            local ring = Instance.new("Frame")
+            ring.Parent = gearWrap
+            ring.AnchorPoint = Vector2.new(0.5, 0.5)
+            ring.Position = UDim2.new(0.5, 0, 0.5, 0)
+            ring.Size = UDim2.new(0, 5, 0, 5)
+            ring.BackgroundTransparency = 1
+            ring.BorderSizePixel = 0
+            ring.ZIndex = 6
+            ring.Active = false
+            Fn.addCorner(ring, "pill")
+            local ringStroke = Fn.addStroke(ring, t.TextSecondary, 0.05, 1.6)
+            table.insert(iconStrokes, ringStroke)
+
+            for deg = 0, 315, 45 do
+                local rad = math.rad(deg)
+                local tooth = Instance.new("Frame")
+                tooth.Parent = gearWrap
+                tooth.AnchorPoint = Vector2.new(0.5, 0.5)
+                tooth.Position = UDim2.new(
+                    0.5, math.floor(math.cos(rad) * 4.2 + 0.5),
+                    0.5, math.floor(math.sin(rad) * 4.2 + 0.5)
+                )
+                tooth.Size = UDim2.new(0, 2, 0, 2)
+                tooth.Rotation = deg
+                tooth.BackgroundColor3 = t.TextSecondary
+                tooth.BorderSizePixel = 0
+                tooth.ZIndex = 5
+                tooth.Active = false
+                table.insert(iconParts, tooth)
+            end
+
+        elseif iconStyle == "user" then
+            local cardWrap = Instance.new("Frame")
+            cardWrap.Parent = btn
+            cardWrap.AnchorPoint = Vector2.new(0, 0.5)
+            cardWrap.Position = UDim2.new(0, 12, 0.5, 0)
+            cardWrap.Size = UDim2.new(0, 11, 0, 9)
+            cardWrap.BackgroundTransparency = 1
+            cardWrap.BorderSizePixel = 0
+            cardWrap.ZIndex = 5
+            cardWrap.Active = false
+            Fn.addCorner(cardWrap, 2)
+            local cardStroke = Fn.addStroke(cardWrap, t.TextSecondary, 0.05, 1.3)
+            table.insert(iconStrokes, cardStroke)
+
+            local avatarDot = Instance.new("Frame")
+            avatarDot.Parent = cardWrap
+            avatarDot.AnchorPoint = Vector2.new(0, 0.5)
+            avatarDot.Position = UDim2.new(0, 2, 0.5, 0)
+            avatarDot.Size = UDim2.new(0, 3, 0, 3)
+            avatarDot.BackgroundColor3 = t.TextSecondary
+            avatarDot.BorderSizePixel = 0
+            avatarDot.ZIndex = 6
+            avatarDot.Active = false
+            Fn.addCorner(avatarDot, "pill")
+
+            local line1 = Instance.new("Frame")
+            line1.Parent = cardWrap
+            line1.Position = UDim2.new(0, 6, 0, 2)
+            line1.Size = UDim2.new(0, 3, 0, 1)
+            line1.BackgroundColor3 = t.TextSecondary
+            line1.BorderSizePixel = 0
+            line1.ZIndex = 6
+            line1.Active = false
+
+            local line2 = Instance.new("Frame")
+            line2.Parent = cardWrap
+            line2.Position = UDim2.new(0, 6, 0, 5)
+            line2.Size = UDim2.new(0, 2, 0, 1)
+            line2.BackgroundColor3 = t.TextSecondary
+            line2.BorderSizePixel = 0
+            line2.ZIndex = 6
+            line2.Active = false
+
+            table.insert(iconParts, avatarDot)
+            table.insert(iconParts, line1)
+            table.insert(iconParts, line2)
+
+        elseif iconStyle == "info" then
+            local infoWrap = Instance.new("Frame")
+            infoWrap.Parent = btn
+            infoWrap.AnchorPoint = Vector2.new(0, 0.5)
+            infoWrap.Position = UDim2.new(0, 12, 0.5, 0)
+            infoWrap.Size = UDim2.new(0, 10, 0, 10)
+            infoWrap.BackgroundTransparency = 1
+            infoWrap.BorderSizePixel = 0
+            infoWrap.ZIndex = 5
+            infoWrap.Active = false
+            Fn.addCorner(infoWrap, "pill")
+            local infoStroke = Fn.addStroke(infoWrap, t.TextSecondary, 0.05, 1.4)
+            table.insert(iconStrokes, infoStroke)
+
+            local iDot = Instance.new("Frame")
+            iDot.Parent = infoWrap
+            iDot.AnchorPoint = Vector2.new(0.5, 0)
+            iDot.Position = UDim2.new(0.5, 0, 0, 2)
+            iDot.Size = UDim2.new(0, 2, 0, 2)
+            iDot.BackgroundColor3 = t.TextSecondary
+            iDot.BorderSizePixel = 0
+            iDot.ZIndex = 6
+            iDot.Active = false
+            Fn.addCorner(iDot, "pill")
+
+            local iStem = Instance.new("Frame")
+            iStem.Parent = infoWrap
+            iStem.AnchorPoint = Vector2.new(0.5, 0)
+            iStem.Position = UDim2.new(0.5, 0, 0, 5)
+            iStem.Size = UDim2.new(0, 2, 0, 3)
+            iStem.BackgroundColor3 = t.TextSecondary
+            iStem.BorderSizePixel = 0
+            iStem.ZIndex = 6
+            iStem.Active = false
+            Fn.addCorner(iStem, "pill")
+
+            table.insert(iconParts, iDot)
+            table.insert(iconParts, iStem)
+
+        elseif iconStyle == "serverCfg" then
+            local togWrap = Instance.new("Frame")
+            togWrap.Parent = btn
+            togWrap.AnchorPoint = Vector2.new(0, 0.5)
+            togWrap.Position = UDim2.new(0, 12, 0.5, 0)
+            togWrap.Size = UDim2.new(0, 11, 0, 7)
+            togWrap.BackgroundTransparency = 1
+            togWrap.BorderSizePixel = 0
+            togWrap.ZIndex = 5
+            togWrap.Active = false
+            Fn.addCorner(togWrap, "pill")
+            local togStroke = Fn.addStroke(togWrap, t.TextSecondary, 0.05, 1.4)
+            table.insert(iconStrokes, togStroke)
+
+            local knob = Instance.new("Frame")
+            knob.Parent = togWrap
+            knob.AnchorPoint = Vector2.new(1, 0.5)
+            knob.Position = UDim2.new(1, -2, 0.5, 0)
+            knob.Size = UDim2.new(0, 3, 0, 3)
+            knob.BackgroundColor3 = t.TextSecondary
+            knob.BorderSizePixel = 0
+            knob.ZIndex = 6
+            knob.Active = false
+            Fn.addCorner(knob, "pill")
+            table.insert(iconParts, knob)
         else
             local dot = Instance.new("Frame")
             dot.Parent = btn
@@ -2360,71 +2689,619 @@ scope(function()
         return tab
     end
 
-    UI.MainTab            = Fn.createTab("Main", "dot", 0, 1, false)
-    UI.PlayerTab          = Fn.createTab("Player", "player", 0, 2, true)
-    UI.PlayerAllTab       = Fn.createTab("Player (All)", "dot", 1, 3, false)
-    UI.FunctionSettingsTab= Fn.createTab("Function Settings", "dot", 1, 4, false)
-    UI.SettingsTab        = Fn.createTab("Settings", "ring", 0, 6, false)
-    UI.Tab3D              = Fn.createTab("3D", "cube", 0, 7, false)
-    UI.ServerTab          = Fn.createTab("Server", "dot", 1, 5, false)
+    -- 1) 注册所有侧边栏标签页（注意 order 序号从 1 排到 10）
+    UI.MainTab             = Fn.createTab("Main", "main", 0, 1, false)
+    UI.PlayerTab           = Fn.createTab("Player", "player", 0, 2, true)
+    UI.PlayerUserTab       = Fn.createTab("Player (User)", "user", 1, 3, false)
+    UI.PlayerAllTab        = Fn.createTab("Player (All)", "players", 1, 4, false)
+    UI.FunctionSettingsTab = Fn.createTab("Function Settings", "sliders", 1, 5, false)
+    UI.ServerTab           = Fn.createTab("Server", "server", 0, 6, true)
+    UI.ServerInfoTab       = Fn.createTab("Server Info", "info", 1, 7, false)
+    UI.ServerSettingsTab   = Fn.createTab("Server Settings", "serverCfg", 1, 8, false)
+    UI.SettingsTab         = Fn.createTab("Settings", "settings", 0, 9, false)
+    UI.Tab3D               = Fn.createTab("3D", "cube", 0, 10, false)
 
-    local serverPlaceholder = Instance.new("Frame")
-    serverPlaceholder.Name = "ServerPlaceholder"
-    serverPlaceholder.Parent = UI.ServerTab.Content
-    serverPlaceholder.Position = UDim2.new(0, 10, 0, 10)
-    serverPlaceholder.Size = UDim2.new(1, -20, 0, 112)
-    serverPlaceholder.BackgroundColor3 = State.activeTheme.CardBg
-    serverPlaceholder.BackgroundTransparency = State.activeTheme.CardTrans
-    serverPlaceholder.BorderSizePixel = 0
-    serverPlaceholder.ZIndex = 4
-    Fn.addCorner(serverPlaceholder, 14)
-    Fn.addSheen(serverPlaceholder, Cfg.SHEEN_CARD)
-    local serverPlaceholderStroke = Fn.addStroke(
-        serverPlaceholder, State.activeTheme.CardStroke, State.activeTheme.StrokeTrans, 1.3
-    )
+    -- 2) 通用占位卡片小工厂（Player (User) 和 Server Info 共用，不用复制粘贴两遍）
+    local function makePlaceholderCard(parent, titleText, descText)
+        local card = Instance.new("Frame")
+        card.Parent = parent
+        card.Position = UDim2.new(0, 0, 0, 0)
+        card.Size = UDim2.new(1, 0, 0, 104)
+        card.BackgroundColor3 = State.activeTheme.CardBg
+        card.BackgroundTransparency = State.activeTheme.CardTrans
+        card.BorderSizePixel = 0
+        card.ZIndex = 4
+        Fn.addCorner(card, Cfg.CARD_CORNER_RADIUS)
+        Fn.addSheen(card, Cfg.SHEEN_CARD)
+        local st = Fn.addStroke(card, State.activeTheme.CardStroke, State.activeTheme.StrokeTrans, 1.3)
 
-    local serverPlaceholderTitle = Instance.new("TextLabel")
-    serverPlaceholderTitle.Parent = serverPlaceholder
-    serverPlaceholderTitle.BackgroundTransparency = 1
-    serverPlaceholderTitle.Position = UDim2.new(0, 14, 0, 16)
-    serverPlaceholderTitle.Size = UDim2.new(1, -28, 0, 24)
-    serverPlaceholderTitle.Font = Enum.Font.GothamBold
-    serverPlaceholderTitle.Text = "SERVER"
-    serverPlaceholderTitle.TextSize = 14
-    serverPlaceholderTitle.TextColor3 = State.activeTheme.TextPrimary
-    serverPlaceholderTitle.TextXAlignment = Enum.TextXAlignment.Left
-    serverPlaceholderTitle.ZIndex = 5
+        local title = Instance.new("TextLabel")
+        title.Parent = card
+        title.BackgroundTransparency = 1
+        title.Position = UDim2.new(0, 14, 0, 14)
+        title.Size = UDim2.new(1, -28, 0, 22)
+        title.Font = Enum.Font.GothamBold
+        title.Text = titleText
+        title.TextSize = 14
+        title.TextColor3 = State.activeTheme.TextPrimary
+        title.TextXAlignment = Enum.TextXAlignment.Left
+        title.ZIndex = 5
 
-    local serverPlaceholderText = Instance.new("TextLabel")
-    serverPlaceholderText.Parent = serverPlaceholder
-    serverPlaceholderText.BackgroundTransparency = 1
-    serverPlaceholderText.Position = UDim2.new(0, 14, 0, 44)
-    serverPlaceholderText.Size = UDim2.new(1, -28, 0, 42)
-    serverPlaceholderText.Font = Enum.Font.Gotham
-    serverPlaceholderText.Text = "Server tools will be added here."
-    serverPlaceholderText.TextSize = 11
-    serverPlaceholderText.TextColor3 = State.activeTheme.TextSecondary
-    serverPlaceholderText.TextWrapped = true
-    serverPlaceholderText.TextXAlignment = Enum.TextXAlignment.Left
-    serverPlaceholderText.TextYAlignment = Enum.TextYAlignment.Top
-    serverPlaceholderText.ZIndex = 5
+        local desc = Instance.new("TextLabel")
+        desc.Parent = card
+        desc.BackgroundTransparency = 1
+        desc.Position = UDim2.new(0, 14, 0, 42)
+        desc.Size = UDim2.new(1, -28, 0, 42)
+        desc.Font = Enum.Font.Gotham
+        desc.Text = descText
+        desc.TextSize = 11.5
+        desc.TextColor3 = State.activeTheme.TextSecondary
+        desc.TextWrapped = true
+        desc.TextXAlignment = Enum.TextXAlignment.Left
+        desc.TextYAlignment = Enum.TextYAlignment.Top
+        desc.ZIndex = 5
 
-    Fn.onThemeApply(function(nt, info)
-        Services.TweenService:Create(serverPlaceholder, info, {
-            BackgroundColor3 = nt.CardBg, BackgroundTransparency = nt.CardTrans
-        }):Play()
-        Services.TweenService:Create(serverPlaceholderStroke, info, {
-            Color = nt.CardStroke, Transparency = nt.StrokeTrans
-        }):Play()
-        Services.TweenService:Create(serverPlaceholderTitle, info, {TextColor3 = nt.TextPrimary}):Play()
-        Services.TweenService:Create(serverPlaceholderText, info, {TextColor3 = nt.TextSecondary}):Play()
+        Fn.onThemeApply(function(nt, info)
+            Services.TweenService:Create(card, info, { BackgroundColor3 = nt.CardBg, BackgroundTransparency = nt.CardTrans }):Play()
+            Services.TweenService:Create(st, info, { Color = nt.CardStroke, Transparency = nt.StrokeTrans }):Play()
+            Services.TweenService:Create(title, info, { TextColor3 = nt.TextPrimary }):Play()
+            Services.TweenService:Create(desc, info, { TextColor3 = nt.TextSecondary }):Play()
+        end)
+    end
+
+    makePlaceholderCard(UI.PlayerUserTab.Content, "PLAYER (USER)", "User-specific tools will be added here.")
+    makePlaceholderCard(UI.ServerInfoTab.Content, "SERVER INFO", "Server details will be added here.")
+
+    -- ============================================
+    -- SERVER TAB (列表 + 中间Filter + 右上Refresh + 底部常驻Load More)
+    -- + SERVER SETTINGS TAB (Rejoin / Server Hop / Leave Game 卡片)
+    -- ============================================
+    scope(function()
+        local TS = game:GetService("TeleportService")
+        local lp = Services.Players.LocalPlayer
+        local t = State.activeTheme
+
+        local cachedServers = {}    -- 存已经加载到的所有服务器
+        local seenServerIds = {}    -- 防止翻页时出现重复服务器
+        local nextPageCursor = nil  -- Roblox 分页游标（用来点 Load More 拿下一页）
+        local sortAscending = false -- false = 人数从高到低，true = 从低到高
+        local isFetching = false    -- 防止连点重复请求
+        local serverRows = {}       -- 登记列表行，方便换肤
+        local settingCards = {}     -- 登记 Server Settings 里的 3 张卡片，方便换肤
+
+        -- 【A】Server 主页：全屏玻璃卡片容器（删掉顶部 4 个按钮后直接铺满整个页面）
+        local listCard = Instance.new("Frame")
+        listCard.Name = "ServerListCard"
+        listCard.Parent = UI.ServerTab.Content
+        listCard.Position = UDim2.new(0, 0, 0, 0)
+        listCard.Size = UDim2.new(1, 0, 1, 0)
+        listCard.BackgroundColor3 = t.CardBg
+        listCard.BackgroundTransparency = t.CardTrans
+        listCard.BorderSizePixel = 0
+        listCard.ClipsDescendants = true
+        listCard.ZIndex = 4
+        Fn.addCorner(listCard, Cfg.CARD_CORNER_RADIUS)
+        Fn.addSheen(listCard, Cfg.SHEEN_CARD)
+        local listStroke = Fn.addStroke(listCard, t.CardStroke, t.StrokeTrans, 1.3)
+
+        -- 顶栏：左标题 + 中间 Filter + 右上角 Refresh
+        local header = Instance.new("Frame")
+        header.Parent = listCard
+        header.Position = UDim2.new(0, 10, 0, 8)
+        header.Size = UDim2.new(1, -20, 0, 28)
+        header.BackgroundTransparency = 1
+        header.ZIndex = 5
+
+        local listTitle = Instance.new("TextLabel")
+        listTitle.Parent = header
+        listTitle.BackgroundTransparency = 1
+        listTitle.Size = UDim2.new(0.35, 0, 1, 0)
+        listTitle.Font = Enum.Font.GothamBold
+        listTitle.Text = "SERVERS (0)"
+        listTitle.TextSize = 11.5
+        listTitle.TextColor3 = t.TextPrimary
+        listTitle.TextXAlignment = Enum.TextXAlignment.Left
+        listTitle.TextTruncate = Enum.TextTruncate.AtEnd
+        listTitle.ZIndex = 6
+
+        -- 中间：Filter 排序按钮（AnchorPoint 0.5 精准居中）
+        local filterBtn = Instance.new("TextButton")
+        filterBtn.Parent = header
+        filterBtn.AnchorPoint = Vector2.new(0.5, 0.5)
+        filterBtn.Position = UDim2.new(0.5, 0, 0.5, 0)
+        filterBtn.Size = UDim2.new(0, 96, 0, 26)
+        filterBtn.BackgroundColor3 = t.InputBg
+        filterBtn.BackgroundTransparency = 0.06
+        filterBtn.BorderSizePixel = 0
+        filterBtn.Font = Enum.Font.GothamBold
+        filterBtn.Text = "High ↓"
+        filterBtn.TextSize = 11
+        filterBtn.TextColor3 = t.AccentCyan
+        filterBtn.AutoButtonColor = false
+        filterBtn.ZIndex = 6
+        Fn.addCorner(filterBtn, 8)
+        local filterStroke = Fn.addStroke(filterBtn, t.CardStroke, t.StrokeTrans, 1.2)
+
+        -- 右上角：Refresh 刷新按钮（AnchorPoint 1 贴右边）
+        local refreshBtn = Instance.new("TextButton")
+        refreshBtn.Parent = header
+        refreshBtn.AnchorPoint = Vector2.new(1, 0.5)
+        refreshBtn.Position = UDim2.new(1, 0, 0.5, 0)
+        refreshBtn.Size = UDim2.new(0, 68, 0, 26)
+        refreshBtn.BackgroundColor3 = t.AccentCyan
+        refreshBtn.BackgroundTransparency = 0.12
+        refreshBtn.BorderSizePixel = 0
+        refreshBtn.Font = Enum.Font.GothamBold
+        refreshBtn.Text = "Refresh"
+        refreshBtn.TextSize = 11
+        refreshBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        refreshBtn.AutoButtonColor = false
+        refreshBtn.ZIndex = 6
+        Fn.addCorner(refreshBtn, 8)
+        local refreshStroke = Fn.addStroke(refreshBtn, t.BorderLight, 0.56, 1.2)
+
+        -- 中间可滚动区域：顶部空出 42px 给顶栏，底部空出 48px 给常驻按钮
+        local srvScroll = Instance.new("ScrollingFrame")
+        srvScroll.Parent = listCard
+        srvScroll.Position = UDim2.new(0, 8, 0, 42)
+        srvScroll.Size = UDim2.new(1, -16, 1, -90)
+        srvScroll.BackgroundTransparency = 1
+        srvScroll.BorderSizePixel = 0
+        srvScroll.ScrollBarThickness = 2
+        srvScroll.ScrollBarImageColor3 = t.TextSecondary
+        srvScroll.ScrollBarImageTransparency = 0.6
+        srvScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+        srvScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+        srvScroll.ZIndex = 5
+
+        local srvLayout = Instance.new("UIListLayout")
+        srvLayout.Parent = srvScroll
+        srvLayout.SortOrder = Enum.SortOrder.LayoutOrder
+        srvLayout.Padding = UDim.new(0, 6)
+        Fn.addPadding(srvScroll, 2, 4, 2, 4)
+
+        local statusLbl = Instance.new("TextLabel")
+        statusLbl.Parent = listCard
+        statusLbl.BackgroundTransparency = 1
+        statusLbl.Position = UDim2.new(0, 12, 0, 56)
+        statusLbl.Size = UDim2.new(1, -24, 0, 26)
+        statusLbl.Font = Enum.Font.GothamSemibold
+        statusLbl.Text = "Loading servers..."
+        statusLbl.TextSize = 11.5
+        statusLbl.TextColor3 = t.TextSecondary
+        statusLbl.Visible = true
+        statusLbl.ZIndex = 6
+
+        -- 最底部常驻按钮：放在 listCard 里面（不是 srvScroll 里面），所以永远不跟着滚走！
+        local loadMoreBtn = Instance.new("TextButton")
+        loadMoreBtn.Name = "LoadMoreServersBtn"
+        loadMoreBtn.Parent = listCard
+        loadMoreBtn.AnchorPoint = Vector2.new(0, 1)
+        loadMoreBtn.Position = UDim2.new(0, 10, 1, -8)
+        loadMoreBtn.Size = UDim2.new(1, -20, 0, 32)
+        loadMoreBtn.BackgroundColor3 = t.AccentPrimary
+        loadMoreBtn.BackgroundTransparency = 0.10
+        loadMoreBtn.BorderSizePixel = 0
+        loadMoreBtn.Font = Enum.Font.GothamBold
+        loadMoreBtn.Text = "Load More Servers"
+        loadMoreBtn.TextSize = 11.5
+        loadMoreBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        loadMoreBtn.AutoButtonColor = false
+        loadMoreBtn.ZIndex = 6
+        Fn.addCorner(loadMoreBtn, 9)
+        Fn.addSheen(loadMoreBtn, Cfg.SHEEN_CARD)
+        local loadMoreStroke = Fn.addStroke(loadMoreBtn, t.BorderLight, 0.56, 1.2)
+
+        local function updateLoadMoreLabel()
+            if isFetching then
+                loadMoreBtn.Text = "Loading..."
+            elseif nextPageCursor and nextPageCursor ~= "" then
+                loadMoreBtn.Text = "Load More Servers"
+            else
+                loadMoreBtn.Text = "No More Servers"
+            end
+        end
+
+        -- 联网抓取一页服务器（支持传 cursor 拿下一页）
+        local function fetchServerPage(cursor)
+            local url = "https://games.roblox.com/v1/games/" .. tostring(game.PlaceId) .. "/servers/Public?limit=100"
+            if cursor and cursor ~= "" then
+                url = url .. "&cursor=" .. Services.HttpService:UrlEncode(cursor)
+            end
+            local ok, raw = pcall(function()
+                return game:HttpGet(url)
+            end)
+            if not ok or type(raw) ~= "string" then
+                return nil, nil
+            end
+            local decOk, data = pcall(function()
+                return Services.HttpService:JSONDecode(raw)
+            end)
+            if decOk and type(data) == "table" and type(data.data) == "table" then
+                return data.data, data.nextPageCursor
+            end
+            return nil, nil
+        end
+
+        local function renderServerList()
+            if not srvScroll or not srvScroll.Parent then return end
+
+            for _, child in ipairs(srvScroll:GetChildren()) do
+                if child:IsA("Frame") then child:Destroy() end
+            end
+            table.clear(serverRows)
+
+            table.sort(cachedServers, function(a, b)
+                local pa = a.playing or 0
+                local pb = b.playing or 0
+                if sortAscending then
+                    return pa < pb
+                else
+                    return pa > pb
+                end
+            end)
+
+            local ct = State.activeTheme
+            listTitle.Text = string.format("SERVERS (%d)", #cachedServers)
+            statusLbl.Visible = (#cachedServers == 0)
+            if #cachedServers == 0 then
+                statusLbl.Text = "No public servers found"
+                return
+            end
+
+            for idx, srv in ipairs(cachedServers) do
+                local isCurrent = (srv.id == game.JobId)
+
+                local row = Instance.new("Frame")
+                row.LayoutOrder = idx
+                row.Parent = srvScroll
+                row.Size = UDim2.new(1, 0, 0, 48)
+                row.BackgroundColor3 = ct.InputBg
+                row.BackgroundTransparency = 0.08
+                row.BorderSizePixel = 0
+                row.ZIndex = 6
+                Fn.addCorner(row, 10)
+                local rStroke = Fn.addStroke(row, isCurrent and ct.AccentGreen or ct.CardStroke, isCurrent and 0.25 or ct.StrokeTrans, 1.2)
+
+                local pingTxt = srv.ping and ("  |  " .. tostring(math.floor(srv.ping)) .. " ms") or ""
+                local infoLbl = Instance.new("TextLabel")
+                infoLbl.Parent = row
+                infoLbl.BackgroundTransparency = 1
+                infoLbl.Position = UDim2.new(0, 10, 0, 6)
+                infoLbl.Size = UDim2.new(1, -86, 0, 18)
+                infoLbl.Font = Enum.Font.GothamBold
+                infoLbl.Text = string.format("Players: %d/%d%s", srv.playing or 0, srv.maxPlayers or 0, pingTxt)
+                infoLbl.TextSize = 11.5
+                infoLbl.TextColor3 = ct.TextPrimary
+                infoLbl.TextXAlignment = Enum.TextXAlignment.Left
+                infoLbl.TextTruncate = Enum.TextTruncate.AtEnd
+                infoLbl.ZIndex = 7
+
+                local idLbl = Instance.new("TextLabel")
+                idLbl.Parent = row
+                idLbl.BackgroundTransparency = 1
+                idLbl.Position = UDim2.new(0, 10, 0, 25)
+                idLbl.Size = UDim2.new(1, -86, 0, 16)
+                idLbl.Font = Enum.Font.GothamMedium
+                idLbl.Text = isCurrent and "Job ID: Current Server" or ("Job ID: " .. tostring(srv.id or "N/A"))
+                idLbl.TextSize = 10
+                idLbl.TextColor3 = isCurrent and ct.AccentGreen or ct.TextSecondary
+                idLbl.TextXAlignment = Enum.TextXAlignment.Left
+                idLbl.TextTruncate = Enum.TextTruncate.AtEnd
+                idLbl.ZIndex = 7
+
+                local jBtn = Instance.new("TextButton")
+                jBtn.Parent = row
+                jBtn.AnchorPoint = Vector2.new(1, 0.5)
+                jBtn.Position = UDim2.new(1, -8, 0.5, 0)
+                jBtn.Size = UDim2.new(0, 64, 0, 28)
+                jBtn.BackgroundColor3 = isCurrent and Color3.fromRGB(92, 100, 120) or ct.AccentPrimary
+                jBtn.BackgroundTransparency = 0.08
+                jBtn.BorderSizePixel = 0
+                jBtn.Font = Enum.Font.GothamBold
+                jBtn.Text = isCurrent and "Here" or "Join"
+                jBtn.TextSize = 11
+                jBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+                jBtn.AutoButtonColor = false
+                jBtn.ZIndex = 7
+                Fn.addCorner(jBtn, 8)
+
+                jBtn.MouseButton1Click:Connect(function()
+                    if isCurrent then
+                        Fn.notify("Server", "You are already in this server", "AccentCyan", 1.8)
+                        return
+                    end
+                    Fn.notify("Joining Server", "Teleporting...", "AccentPrimary", 2.0)
+                    pcall(function()
+                        TS:TeleportToPlaceInstance(game.PlaceId, srv.id, lp)
+                    end)
+                end)
+
+                table.insert(serverRows, {
+                    Row = row, Stroke = rStroke, Info = infoLbl,
+                    Id = idLbl, Btn = jBtn, IsCurrent = isCurrent,
+                })
+            end
+        end
+
+        local function refreshServers(silent)
+            if isFetching then return end
+            isFetching = true
+            updateLoadMoreLabel()
+            if #cachedServers == 0 then
+                statusLbl.Text = "Loading servers..."
+                statusLbl.Visible = true
+            end
+
+            task.spawn(function()
+                local list, cursor = fetchServerPage(nil)
+                isFetching = false
+                if not list then
+                    updateLoadMoreLabel()
+                    if not silent then
+                        Fn.notify("Refresh Failed", "Could not fetch servers (rate limited?)", "AccentRed", 2.2)
+                    end
+                    if #cachedServers == 0 then
+                        statusLbl.Text = "Failed to load - tap Refresh"
+                        statusLbl.Visible = true
+                    end
+                    return
+                end
+
+                table.clear(cachedServers)
+                table.clear(seenServerIds)
+                nextPageCursor = cursor
+                for _, s in ipairs(list) do
+                    if s.id and not seenServerIds[s.id] then
+                        seenServerIds[s.id] = true
+                        table.insert(cachedServers, s)
+                    end
+                end
+                renderServerList()
+                updateLoadMoreLabel()
+                if not silent then
+                    Fn.notify("Refreshed", string.format("Loaded %d public servers", #cachedServers), "AccentGreen", 1.8)
+                end
+            end)
+        end
+
+        local function loadMoreServers()
+            if isFetching then return end
+            if not nextPageCursor or nextPageCursor == "" then
+                Fn.notify("Server List", "No more servers to load", "AccentCyan", 1.8)
+                return
+            end
+
+            isFetching = true
+            updateLoadMoreLabel()
+
+            task.spawn(function()
+                local list, cursor = fetchServerPage(nextPageCursor)
+                isFetching = false
+                if not list then
+                    updateLoadMoreLabel()
+                    Fn.notify("Load More Failed", "Rate limited - try again later", "AccentRed", 2.0)
+                    return
+                end
+
+                nextPageCursor = cursor
+                local added = 0
+                for _, s in ipairs(list) do
+                    if s.id and not seenServerIds[s.id] then
+                        seenServerIds[s.id] = true
+                        table.insert(cachedServers, s)
+                        added = added + 1
+                    end
+                end
+                renderServerList()
+                updateLoadMoreLabel()
+                Fn.notify("Loaded More", string.format("+%d servers (Total %d)", added, #cachedServers), "AccentGreen", 1.8)
+            end)
+        end
+
+        filterBtn.MouseButton1Click:Connect(function()
+            sortAscending = not sortAscending
+            filterBtn.Text = sortAscending and "Low ↑" or "High ↓"
+            renderServerList()
+        end)
+        refreshBtn.MouseButton1Click:Connect(function() refreshServers(false) end)
+        loadMoreBtn.MouseButton1Click:Connect(loadMoreServers)
+
+        local setScroll = Instance.new("ScrollingFrame")
+        setScroll.Parent = UI.ServerSettingsTab.Content
+        setScroll.Position = UDim2.new(0, -2, 0, -2)
+        setScroll.Size = UDim2.new(1, 4, 1, 4)
+        setScroll.BackgroundTransparency = 1
+        setScroll.BorderSizePixel = 0
+        setScroll.ScrollBarThickness = 2
+        setScroll.ScrollBarImageColor3 = t.TextSecondary
+        setScroll.ScrollBarImageTransparency = 0.65
+        setScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+        setScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+        setScroll.ZIndex = 3
+
+        local setLayout = Instance.new("UIListLayout")
+        setLayout.Parent = setScroll
+        setLayout.SortOrder = Enum.SortOrder.LayoutOrder
+        setLayout.Padding = UDim.new(0, 8)
+        Fn.addPadding(setScroll, 2, 6, 2, 8)
+
+        local function makeSettingActionCard(order, titleText, subText, btnText, accentKey, onClick)
+            local card = Instance.new("Frame")
+            card.LayoutOrder = order
+            card.Parent = setScroll
+            card.Size = UDim2.new(1, 0, 0, 56)
+            card.BackgroundColor3 = t.CardBg
+            card.BackgroundTransparency = t.CardTrans
+            card.BorderSizePixel = 0
+            card.ClipsDescendants = true
+            card.ZIndex = 4
+            Fn.addCorner(card, Cfg.CARD_CORNER_RADIUS)
+            Fn.addSheen(card, Cfg.SHEEN_CARD)
+            local cStroke = Fn.addStroke(card, t.CardStroke, t.StrokeTrans, 1.3)
+
+            local dot = Instance.new("Frame")
+            dot.Parent = card
+            dot.Position = UDim2.new(0, 14, 0, 14)
+            dot.Size = UDim2.new(0, 8, 0, 8)
+            dot.BackgroundColor3 = t[accentKey] or t.AccentPrimary
+            dot.BorderSizePixel = 0
+            dot.ZIndex = 5
+            Fn.addCorner(dot, "pill")
+
+            local title = Instance.new("TextLabel")
+            title.Parent = card
+            title.BackgroundTransparency = 1
+            title.Position = UDim2.new(0, 28, 0, 9)
+            title.Size = UDim2.new(1, -132, 0, 18)
+            title.Font = Enum.Font.GothamBold
+            title.Text = titleText
+            title.TextSize = 13
+            title.TextColor3 = t.TextPrimary
+            title.TextXAlignment = Enum.TextXAlignment.Left
+            title.ZIndex = 5
+
+            local sub = Instance.new("TextLabel")
+            sub.Parent = card
+            sub.BackgroundTransparency = 1
+            sub.Position = UDim2.new(0, 14, 0, 30)
+            sub.Size = UDim2.new(1, -120, 0, 16)
+            sub.Font = Enum.Font.Gotham
+            sub.Text = subText
+            sub.TextSize = 11
+            sub.TextColor3 = t.TextSecondary
+            sub.TextXAlignment = Enum.TextXAlignment.Left
+            sub.TextTruncate = Enum.TextTruncate.AtEnd
+            sub.ZIndex = 5
+
+            local btn = Instance.new("TextButton")
+            btn.Parent = card
+            btn.AnchorPoint = Vector2.new(1, 0.5)
+            btn.Position = UDim2.new(1, -12, 0.5, 0)
+            btn.Size = UDim2.new(0, 88, 0, 32)
+            btn.BackgroundColor3 = t[accentKey] or t.AccentPrimary
+            btn.BackgroundTransparency = 0.08
+            btn.BorderSizePixel = 0
+            btn.Font = Enum.Font.GothamBold
+            btn.Text = btnText
+            btn.TextSize = 12
+            btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+            btn.AutoButtonColor = false
+            btn.ZIndex = 6
+            Fn.addCorner(btn, Cfg.INPUT_CORNER_RADIUS)
+            local bStroke = Fn.addStroke(btn, t.BorderLight, 0.54, 1.2)
+
+            btn.MouseEnter:Connect(function()
+                Services.TweenService:Create(btn, TweenInfo.new(0.14), { BackgroundTransparency = 0.0 }):Play()
+            end)
+            btn.MouseLeave:Connect(function()
+                Services.TweenService:Create(btn, TweenInfo.new(0.14), { BackgroundTransparency = 0.08 }):Play()
+            end)
+            btn.MouseButton1Click:Connect(onClick)
+
+            table.insert(settingCards, {
+                Card = card, Stroke = cStroke, Dot = dot,
+                Title = title, Sub = sub, Btn = btn, BtnStroke = bStroke, Accent = accentKey,
+            })
+        end
+
+        makeSettingActionCard(1, "Rejoin", "Reconnect to the current server", "Rejoin", "AccentGreen", function()
+            Fn.notify("Rejoining", "Reconnecting to current server...", "AccentGreen", 2.0)
+            pcall(function()
+                if #Services.Players:GetPlayers() <= 1 then
+                    TS:Teleport(game.PlaceId, lp)
+                else
+                    TS:TeleportToPlaceInstance(game.PlaceId, game.JobId, lp)
+                end
+            end)
+        end)
+
+        makeSettingActionCard(2, "Server Hop", "Jump to another available server", "Hop", "AccentPrimary", function()
+            Fn.notify("Server Hop", "Searching for another server...", "AccentCyan", 2.0)
+            task.spawn(function()
+                local pool = cachedServers
+                if #pool == 0 then
+                    local fetched = fetchServerPage(nil)
+                    pool = fetched or {}
+                end
+                local valid = {}
+                for _, s in ipairs(pool) do
+                    if s.id and s.id ~= game.JobId and (s.playing or 0) < (s.maxPlayers or 1) then
+                        table.insert(valid, s)
+                    end
+                end
+                if #valid > 0 then
+                    local pick = valid[math.random(1, #valid)]
+                    pcall(function()
+                        TS:TeleportToPlaceInstance(game.PlaceId, pick.id, lp)
+                    end)
+                else
+                    pcall(function()
+                        TS:Teleport(game.PlaceId, lp)
+                    end)
+                end
+            end)
+        end)
+
+        makeSettingActionCard(3, "Leave Game", "Close client or disconnect now", "Leave", "AccentRed", function()
+            pcall(function() game:Shutdown() end)
+            task.delay(0.3, function()
+                pcall(function()
+                    if lp then lp:Kick("Left game") end
+                end)
+            end)
+        end)
+
+        Fn.onThemeApply(function(nt, info)
+            srvScroll.ScrollBarImageColor3 = nt.TextSecondary
+            setScroll.ScrollBarImageColor3 = nt.TextSecondary
+
+            Services.TweenService:Create(listCard, info, { BackgroundColor3 = nt.CardBg, BackgroundTransparency = nt.CardTrans }):Play()
+            Services.TweenService:Create(listStroke, info, { Color = nt.CardStroke, Transparency = nt.StrokeTrans }):Play()
+            Services.TweenService:Create(listTitle, info, { TextColor3 = nt.TextPrimary }):Play()
+            Services.TweenService:Create(statusLbl, info, { TextColor3 = nt.TextSecondary }):Play()
+            Services.TweenService:Create(filterBtn, info, { BackgroundColor3 = nt.InputBg, TextColor3 = nt.AccentCyan }):Play()
+            Services.TweenService:Create(filterStroke, info, { Color = nt.CardStroke, Transparency = nt.StrokeTrans }):Play()
+            Services.TweenService:Create(refreshBtn, info, { BackgroundColor3 = nt.AccentCyan }):Play()
+            Services.TweenService:Create(refreshStroke, info, { Color = nt.BorderLight }):Play()
+            Services.TweenService:Create(loadMoreBtn, info, { BackgroundColor3 = nt.AccentPrimary }):Play()
+            Services.TweenService:Create(loadMoreStroke, info, { Color = nt.BorderLight }):Play()
+
+            for _, r in ipairs(serverRows) do
+                if r.Row and r.Row.Parent then
+                    Services.TweenService:Create(r.Row, info, { BackgroundColor3 = nt.InputBg }):Play()
+                    Services.TweenService:Create(r.Stroke, info, {
+                        Color = r.IsCurrent and nt.AccentGreen or nt.CardStroke,
+                        Transparency = r.IsCurrent and 0.25 or nt.StrokeTrans,
+                    }):Play()
+                    Services.TweenService:Create(r.Info, info, { TextColor3 = nt.TextPrimary }):Play()
+                    Services.TweenService:Create(r.Id, info, { TextColor3 = r.IsCurrent and nt.AccentGreen or nt.TextSecondary }):Play()
+                    if not r.IsCurrent then
+                        Services.TweenService:Create(r.Btn, info, { BackgroundColor3 = nt.AccentPrimary }):Play()
+                    end
+                end
+            end
+
+            for _, c in ipairs(settingCards) do
+                local col = nt[c.Accent] or nt.AccentPrimary
+                Services.TweenService:Create(c.Card, info, { BackgroundColor3 = nt.CardBg, BackgroundTransparency = nt.CardTrans }):Play()
+                Services.TweenService:Create(c.Stroke, info, { Color = nt.CardStroke, Transparency = nt.StrokeTrans }):Play()
+                Services.TweenService:Create(c.Dot, info, { BackgroundColor3 = col }):Play()
+                Services.TweenService:Create(c.Title, info, { TextColor3 = nt.TextPrimary }):Play()
+                Services.TweenService:Create(c.Sub, info, { TextColor3 = nt.TextSecondary }):Play()
+                Services.TweenService:Create(c.Btn, info, { BackgroundColor3 = col }):Play()
+                Services.TweenService:Create(c.BtnStroke, info, { Color = nt.BorderLight }):Play()
+            end
+        end)
+
+        refreshServers(true)
     end)
 
     local function setPlayerSubTabsOpen(open)
         State.playerSubTabsOpen = open
+        UI.PlayerUserTab.Tab.Visible = open
         UI.PlayerAllTab.Tab.Visible = open
         UI.FunctionSettingsTab.Tab.Visible = open
-        UI.ServerTab.Tab.Visible = open
         if UI.PlayerTab.Arrow then
             UI.PlayerTab.Arrow.Text = open and "v" or ">"
             Services.TweenService:Create(UI.PlayerTab.Arrow, TweenInfo.new(0.18), {
@@ -2432,9 +3309,9 @@ scope(function()
             }):Play()
         end
         if not open and (
-            State.currentTab == UI.PlayerAllTab
+            State.currentTab == UI.PlayerUserTab
+            or State.currentTab == UI.PlayerAllTab
             or State.currentTab == UI.FunctionSettingsTab
-            or State.currentTab == UI.ServerTab
         ) then
             UI.PlayerTab.Select()
         end
@@ -2447,8 +3324,34 @@ scope(function()
     end
     setPlayerSubTabsOpen(State.playerSubTabsOpen)
 
+    local serverSubTabsOpen = false
+    local function setServerSubTabsOpen(open)
+        serverSubTabsOpen = open
+        UI.ServerInfoTab.Tab.Visible = open
+        UI.ServerSettingsTab.Tab.Visible = open
+        if UI.ServerTab.Arrow then
+            UI.ServerTab.Arrow.Text = open and "v" or ">"
+            Services.TweenService:Create(UI.ServerTab.Arrow, TweenInfo.new(0.18), {
+                Rotation = open and 0 or -90,
+            }):Play()
+        end
+        if not open and (
+            State.currentTab == UI.ServerInfoTab
+            or State.currentTab == UI.ServerSettingsTab
+        ) then
+            UI.ServerTab.Select()
+        end
+    end
+
+    if UI.ServerTab.Arrow then
+        UI.ServerTab.Arrow.MouseButton1Click:Connect(function()
+            setServerSubTabsOpen(not serverSubTabsOpen)
+        end)
+    end
+    setServerSubTabsOpen(false)
+
     UI.MainTab.Select()
-end)
+    end)
 
 -- ============================================
 -- 10) MAIN TAB BENTO HUD CARDS
@@ -4246,7 +5149,6 @@ scope(function()
     searchBox.PlaceholderColor3 = t.TextSecondary
     searchBox.Text = ""
     searchBox.TextSize = 12
-    searchBox.TextXAlignment = Enum.TextXAlignment.Left
     searchBox.TextColor3 = t.TextPrimary
     searchBox.TextXAlignment = Enum.TextXAlignment.Left
     searchBox.ClearTextOnFocus = false
