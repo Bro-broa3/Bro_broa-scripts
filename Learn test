@@ -6184,7 +6184,11 @@ scope(function()
         local aeCard, aeSub = makeCard(scroll, 4, 54, "Auto Execute", "", "AccentPurple")
         local aeBtn, setAeVisual = makeToggle(aeCard, UDim2.new(1, -14, 0, 14), State.autoExecuteEnabled)
 
+        local queuedThisSession = false
+
         local function queueReload()
+            if queuedThisSession then return true end
+
             local queueFn = queue_on_teleport or queueonteleport
             if type(queueFn) ~= "function" then
                 return false, "Teleport queue API unavailable"
@@ -6210,6 +6214,7 @@ scope(function()
             ]], configPath, configPath, reloadURL)
 
             local ok, err = pcall(queueFn, queuedCode)
+            if ok then queuedThisSession = true end
             return ok, err
         end
 
