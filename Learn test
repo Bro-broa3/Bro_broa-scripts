@@ -460,6 +460,7 @@ local Fn = {
     stopLoopGoto     = function() end,
     stopLoopFling    = function() end,
     stopLoopFlingAll = function() end,
+    syncEspAllToggle = function() end,
 }
 
 local function scope(block)
@@ -5075,6 +5076,7 @@ scope(function()
             Fn.rebuildEsp()
             Fn.notify("ESP On", "Highlighting " .. (p.DisplayName or p.Name), "AccentGreen", 1.8)
         end
+        Fn.syncEspAllToggle()
         refreshActionStates()
     end)
 
@@ -5628,6 +5630,10 @@ scope(function()
 
         local espCard, espSub = makeCard(allScroll, 1, 54, "ESP All", "Highlight everyone except you", "AccentPurple")
         local espBtn, setEspVisual = makeToggle(espCard, UDim2.new(1, -14, 0, 14), State.espAllEnabled)
+
+        Fn.syncEspAllToggle = function()
+            setEspVisual(State.espAllEnabled)
+        end
         espBtn.MouseButton1Click:Connect(function()
             State.espAllEnabled = not State.espAllEnabled
             if State.espAllEnabled then State.targetEspEnabled = false end
