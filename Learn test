@@ -432,6 +432,8 @@ local State = {
     espDistanceEnabled= false,
     espHealthEnabled  = false,
     espColor          = Color3.fromRGB(78, 218, 255),
+    espContrast       = 0.72,
+    espVisibility     = 0.55,
     loopFlingAll      = false,
     loopFlingAllToken = 0,
     toggleA           = false,
@@ -788,13 +790,14 @@ scope(function()
         if not plr or plr == lp or not plr.Character then return nil end
         if State.espEntries[plr.UserId] then return State.espEntries[plr.UserId] end
 
+        local edge = math.floor(State.espContrast * 255 + 0.5)
         local hl = Instance.new("Highlight")
         hl.Name = "BroaESP_" .. tostring(plr.UserId)
         hl.Adornee = plr.Character
         hl.FillColor = State.espColor
-        hl.OutlineColor = Color3.fromRGB(255, 255, 255)
-        hl.FillTransparency = 0.55
-        hl.OutlineTransparency = 0.05
+        hl.OutlineColor = Color3.fromRGB(edge, edge, edge)
+        hl.FillTransparency = 1 - (State.espVisibility * 0.82)
+        hl.OutlineTransparency = 1 - (State.espVisibility * 0.95)
         hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
         hl.Parent = Services.CoreGui
 
@@ -852,8 +855,12 @@ scope(function()
             if plr.Character then
                 local entry = createEspEntry(plr)
                 if entry then
+                    local edge = math.floor(State.espContrast * 255 + 0.5)
                     entry.Highlight.Adornee = plr.Character
                     entry.Highlight.FillColor = State.espColor
+                    entry.Highlight.OutlineColor = Color3.fromRGB(edge, edge, edge)
+                    entry.Highlight.FillTransparency = 1 - (State.espVisibility * 0.82)
+                    entry.Highlight.OutlineTransparency = 1 - (State.espVisibility * 0.95)
                     if entry.Label then
                         local st = entry.Label:FindFirstChildOfClass("UIStroke")
                         if st then st.Color = State.espColor end
@@ -1144,6 +1151,8 @@ scope(function()
             espDistanceEnabled= State.espDistanceEnabled,
             espHealthEnabled  = State.espHealthEnabled,
             toggleA           = State.toggleA,
+            espContrast       = State.espContrast,
+            espVisibility     = State.espVisibility,
             espColor          = {
                 math.floor(State.espColor.R * 255 + 0.5),
                 math.floor(State.espColor.G * 255 + 0.5),
@@ -1190,6 +1199,12 @@ scope(function()
                     if type(data.espDistanceEnabled) == "boolean" then State.espDistanceEnabled = data.espDistanceEnabled end
                     if type(data.espHealthEnabled) == "boolean" then State.espHealthEnabled = data.espHealthEnabled end
                     if type(data.toggleA) == "boolean" then State.toggleA = data.toggleA end
+                    if type(data.espContrast) == "number" then
+                        State.espContrast = math.clamp(data.espContrast, 0, 1)
+                    end
+                    if type(data.espVisibility) == "number" then
+                        State.espVisibility = math.clamp(data.espVisibility, 0, 1)
+                    end
                     if type(data.espColor) == "table" and #data.espColor >= 3 then
                         State.espColor = Color3.fromRGB(
                             math.clamp(tonumber(data.espColor[1]) or 78, 0, 255),
@@ -4367,16 +4382,14 @@ scope(function()
     }
 
     Fn.espColorButtonPreview = nil
-    local cpContrastValue = 0.72
-    local cpVisibilityValue = 0.55
     local cpSliderRefs = {}
     local activePaletteSlider = nil
 
     local function applyEspPalette()
         local baseHue, baseSat, _ = State.espColor:ToHSV()
-        local previewColor = Color3.fromHSV(baseHue, baseSat, math.clamp(cpContrastValue, 0.05, 1))
+        local previewColor = Color3.fromHSV(baseHue, baseSat, math.clamp(State.espContrast, 0.05, 1))
         cpPreview.BackgroundColor3 = previewColor
-        cpPreview.BackgroundTransparency = 1 - cpVisibilityValue
+        cpPreview.BackgroundTransparency = 1 - State.espVisibility
         local rgb = getEspRgb()
         for index, box in ipairs(cpRgbBoxes) do
             box.PlaceholderText = tostring(rgb[index])
@@ -4384,14 +4397,14 @@ scope(function()
         if Fn.espColorButtonPreview and Fn.espColorButtonPreview.Parent then
             Fn.espColorButtonPreview.BackgroundColor3 = State.espColor
         end
-        local edge = math.floor(cpContrastValue * 255 + 0.5)
+        local edge = math.floor(State.espContrast * 255 + 0.5)
         local edgeColor = Color3.fromRGB(edge, edge, edge)
         for _, entry in pairs(State.espEntries) do
             if entry.Highlight then
                 entry.Highlight.FillColor = State.espColor
                 entry.Highlight.OutlineColor = edgeColor
-                entry.Highlight.FillTransparency = 1 - (cpVisibilityValue * 0.82)
-                entry.Highlight.OutlineTransparency = 1 - (cpVisibilityValue * 0.95)
+                entry.Highlight.FillTransparency = 1 - (State.espVisibility * 0.82)
+                entry.Highlight.OutlineTransparency = 1 - (State.espVisibility * 0.95)
             end
             if entry.Label then
                 local stroke = entry.Label:FindFirstChildOfClass("UIStroke")
@@ -4578,12 +4591,12 @@ scope(function()
         return setValue
     end
 
-    makePaletteSlider("Contrast · light / dark", 0, cpContrastValue, "Contrast", function(v)
-        cpContrastValue = v
+    makePaletteSlider("Contrast · light / dark", 0, State.espContrast, "Contrast", function(v)
+        State.espContrast = v
         applyEspPalette()
     end)
-    makePaletteSlider("Visibility", 49, cpVisibilityValue, "Visibility", function(v)
-        cpVisibilityValue = v
+    makePaletteSlider("Visibility", 49, State.espVisibility, "Visibility", function(v)
+        State.espVisibility = v
         applyEspPalette()
     end)
 
