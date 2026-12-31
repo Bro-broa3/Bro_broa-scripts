@@ -1,9 +1,9 @@
 -- Roblox macOS-Style Dynamic Glass GUI ("Broa")
 -- 7 top-level locals + scoped builders (Luau 200-local safe)
--- Includes: Keybinds toggle & rebind, Anti-AFK toggle, Save Config toggle, Auto Execute toggle (placeholder),
+-- Includes: Keybinds toggle & rebind, Anti-AFK toggle, Save Config toggle, Auto Execute toggle
 -- JSON config persistence, glass Notification system, 3D tab (3D Mode + Follow Camera),
 -- Nested sidebar tabs: Main -> Player -> Player (All) + Function Settings; Settings, 3D, Server,
--- Redesigned Functions GUI (self-ESP guard, Loop Fling placeholder, live target HUD & glow),
+-- Redesigned Functions GUI (self-ESP guard, Loop Fling, live target HUD & glow),
 -- and a draggable circular ESP colour wheel with centre preview.
 
 local Services = {
@@ -2123,7 +2123,7 @@ scope(function()
 end)
 
 -- ============================================
--- 9) DYNAMIC NESTED TAB SYSTEM (Server tab+all parent tab+placeholder tab)
+-- 9) DYNAMIC NESTED TAB SYSTEM
 -- ============================================
 scope(function()
     function Fn.createTab(name, iconStyle, depth, order, expandable)
@@ -4432,17 +4432,11 @@ scope(function()
     end
 
     local wheelDragging = false
-    local GuiService = game:GetService("GuiService")
-
     local function selectWheelColor(screenPosition, isDrag)
-        local inset = GuiService:GetGuiInset()
-        local posX = screenPosition.X + inset.X
-        local posY = screenPosition.Y + inset.Y
-
         local center = cpWheelHit.AbsolutePosition + (cpWheelHit.AbsoluteSize / 2)
         local radius = math.min(cpWheelHit.AbsoluteSize.X, cpWheelHit.AbsoluteSize.Y) * 0.49
-        local dx = posX - center.X
-        local dy = posY - center.Y
+        local dx = screenPosition.X - center.X
+        local dy = screenPosition.Y - center.Y
         local distance = math.sqrt(dx * dx + dy * dy)
         if not isDrag and distance > radius then return end
 
@@ -4450,7 +4444,7 @@ scope(function()
         local saturation = math.clamp(distance / radius, 0, 1)
         State.espColor = Color3.fromHSV(hue, saturation, 1)
         applyEspPalette()
-     end
+    end
 
     cpWheelHit.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1
