@@ -929,7 +929,6 @@ scope(function()
 
     UI.ScreenGui = sg
 
-    -- ESP metadata live refresh loop
     task.spawn(function()
         while UI.ScreenGui and UI.ScreenGui.Parent do
             local lp = Services.Players.LocalPlayer
@@ -964,7 +963,6 @@ scope(function()
         end
     end)
 
-    -- Notification Stack Container (Bottom-Right)
     local nBox = Instance.new("Frame")
     nBox.Name = "NotificationStack"
     nBox.Parent = sg
@@ -2689,7 +2687,6 @@ scope(function()
         return tab
     end
 
-    -- 1) 注册所有侧边栏标签页（注意 order 序号从 1 排到 10）
     UI.MainTab             = Fn.createTab("Main", "main", 0, 1, false)
     UI.PlayerTab           = Fn.createTab("Player", "player", 0, 2, true)
     UI.PlayerUserTab       = Fn.createTab("Player (User)", "user", 1, 3, false)
@@ -2701,7 +2698,6 @@ scope(function()
     UI.SettingsTab         = Fn.createTab("Settings", "settings", 0, 9, false)
     UI.Tab3D               = Fn.createTab("3D", "cube", 0, 10, false)
 
-    -- 2) 通用占位卡片小工厂（Player (User) 和 Server Info 共用，不用复制粘贴两遍）
     local function makePlaceholderCard(parent, titleText, descText)
         local card = Instance.new("Frame")
         card.Parent = parent
@@ -2752,24 +2748,19 @@ scope(function()
     makePlaceholderCard(UI.PlayerUserTab.Content, "PLAYER (USER)", "User-specific tools will be added here.")
     makePlaceholderCard(UI.ServerInfoTab.Content, "SERVER INFO", "Server details will be added here.")
 
-    -- ============================================
-    -- SERVER TAB (列表 + 中间Filter + 右上Refresh + 底部常驻Load More)
-    -- + SERVER SETTINGS TAB (Rejoin / Server Hop / Leave Game 卡片)
-    -- ============================================
     scope(function()
         local TS = game:GetService("TeleportService")
         local lp = Services.Players.LocalPlayer
         local t = State.activeTheme
 
-        local cachedServers = {}    -- 存已经加载到的所有服务器
-        local seenServerIds = {}    -- 防止翻页时出现重复服务器
-        local nextPageCursor = nil  -- Roblox 分页游标（用来点 Load More 拿下一页）
-        local sortAscending = false -- false = 人数从高到低，true = 从低到高
-        local isFetching = false    -- 防止连点重复请求
-        local serverRows = {}       -- 登记列表行，方便换肤
-        local settingCards = {}     -- 登记 Server Settings 里的 3 张卡片，方便换肤
+        local cachedServers = {}
+        local seenServerIds = {}
+        local nextPageCursor = nil
+        local sortAscending = false
+        local isFetching = false
+        local serverRows = {}
+        local settingCards = {}
 
-        -- 【A】Server 主页：全屏玻璃卡片容器（删掉顶部 4 个按钮后直接铺满整个页面）
         local listCard = Instance.new("Frame")
         listCard.Name = "ServerListCard"
         listCard.Parent = UI.ServerTab.Content
@@ -2784,7 +2775,6 @@ scope(function()
         Fn.addSheen(listCard, Cfg.SHEEN_CARD)
         local listStroke = Fn.addStroke(listCard, t.CardStroke, t.StrokeTrans, 1.3)
 
-        -- 顶栏：左标题 + 中间 Filter + 右上角 Refresh
         local header = Instance.new("Frame")
         header.Parent = listCard
         header.Position = UDim2.new(0, 10, 0, 8)
@@ -2804,7 +2794,6 @@ scope(function()
         listTitle.TextTruncate = Enum.TextTruncate.AtEnd
         listTitle.ZIndex = 6
 
-        -- 中间：Filter 排序按钮（AnchorPoint 0.5 精准居中）
         local filterBtn = Instance.new("TextButton")
         filterBtn.Parent = header
         filterBtn.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -2822,7 +2811,6 @@ scope(function()
         Fn.addCorner(filterBtn, 8)
         local filterStroke = Fn.addStroke(filterBtn, t.CardStroke, t.StrokeTrans, 1.2)
 
-        -- 右上角：Refresh 刷新按钮（AnchorPoint 1 贴右边）
         local refreshBtn = Instance.new("TextButton")
         refreshBtn.Parent = header
         refreshBtn.AnchorPoint = Vector2.new(1, 0.5)
@@ -2840,7 +2828,6 @@ scope(function()
         Fn.addCorner(refreshBtn, 8)
         local refreshStroke = Fn.addStroke(refreshBtn, t.BorderLight, 0.56, 1.2)
 
-        -- 中间可滚动区域：顶部空出 42px 给顶栏，底部空出 48px 给常驻按钮
         local srvScroll = Instance.new("ScrollingFrame")
         srvScroll.Parent = listCard
         srvScroll.Position = UDim2.new(0, 8, 0, 42)
@@ -2872,7 +2859,6 @@ scope(function()
         statusLbl.Visible = true
         statusLbl.ZIndex = 6
 
-        -- 最底部常驻按钮：放在 listCard 里面（不是 srvScroll 里面），所以永远不跟着滚走！
         local loadMoreBtn = Instance.new("TextButton")
         loadMoreBtn.Name = "LoadMoreServersBtn"
         loadMoreBtn.Parent = listCard
@@ -2902,7 +2888,6 @@ scope(function()
             end
         end
 
-        -- 联网抓取一页服务器（支持传 cursor 拿下一页）
         local function fetchServerPage(cursor)
             local url = "https://games.roblox.com/v1/games/" .. tostring(game.PlaceId) .. "/servers/Public?limit=100"
             if cursor and cursor ~= "" then
