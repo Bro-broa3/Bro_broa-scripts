@@ -2123,7 +2123,7 @@ scope(function()
 end)
 
 -- ============================================
--- 9) DYNAMIC NESTED TAB SYSTEM
+-- 9) DYNAMIC NESTED TAB SYSTEM (Server tab+all parent tab+placeholder tab)
 -- ============================================
 scope(function()
     function Fn.createTab(name, iconStyle, depth, order, expandable)
@@ -4432,25 +4432,31 @@ scope(function()
     end
 
     local wheelDragging = false
-    local function selectWheelColor(screenPosition)
+    local GuiService = game:GetService("GuiService")
+
+    local function selectWheelColor(screenPosition, isDrag)
+        local inset = GuiService:GetGuiInset()
+        local posX = screenPosition.X + inset.X
+        local posY = screenPosition.Y + inset.Y
+
         local center = cpWheelHit.AbsolutePosition + (cpWheelHit.AbsoluteSize / 2)
         local radius = math.min(cpWheelHit.AbsoluteSize.X, cpWheelHit.AbsoluteSize.Y) * 0.49
-        local dx = screenPosition.X - center.X
-        local dy = screenPosition.Y - center.Y
+        local dx = posX - center.X
+        local dy = posY - center.Y
         local distance = math.sqrt(dx * dx + dy * dy)
-        if distance > radius then return end
+        if not isDrag and distance > radius then return end
 
         local hue = (math.atan2(dy, dx) / (2 * math.pi)) % 1
         local saturation = math.clamp(distance / radius, 0, 1)
         State.espColor = Color3.fromHSV(hue, saturation, 1)
         applyEspPalette()
-    end
+     end
 
     cpWheelHit.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch then
             wheelDragging = true
-            selectWheelColor(input.Position)
+            selectWheelColor(input.Position, false)
         end
     end)
     cpWheelHit.InputEnded:Connect(function(input)
@@ -4464,7 +4470,7 @@ scope(function()
             input.UserInputType == Enum.UserInputType.MouseMovement
             or input.UserInputType == Enum.UserInputType.Touch
         ) then
-            selectWheelColor(input.Position)
+            selectWheelColor(input.Position, true)
         end
     end))
     Fn.track(Services.UserInputService.InputEnded:Connect(function(input)
