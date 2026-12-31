@@ -1,9 +1,9 @@
 -- Roblox macOS-Style Dynamic Glass GUI ("Broa")
 -- 7 top-level locals + scoped builders (Luau 200-local safe)
--- Includes: Keybinds toggle & rebind, Anti-AFK toggle, Save Config toggle, Auto Execute toggle (placeholder),
+-- Includes: Keybinds toggle & rebind, Anti-AFK toggle, Save Config toggle, Auto Execute toggle
 -- JSON config persistence, glass Notification system, 3D tab (3D Mode + Follow Camera),
 -- Nested sidebar tabs: Main -> Player -> Player (All) + Function Settings; Settings, 3D, Server,
--- Redesigned Functions GUI (self-ESP guard, Loop Fling placeholder, live target HUD & glow),
+-- Redesigned Functions GUI (self-ESP guard, Loop Fling, live target HUD & glow),
 -- and a draggable circular ESP colour wheel with centre preview.
 
 local Services = {
@@ -432,6 +432,8 @@ local State = {
     espDistanceEnabled= false,
     espHealthEnabled  = false,
     espColor          = Color3.fromRGB(78, 218, 255),
+    espContrast       = 0.72,
+    espVisibility     = 0.55,
     loopFlingAll      = false,
     loopFlingAllToken = 0,
     toggleA           = false,
@@ -458,6 +460,7 @@ local Fn = {
     stopLoopGoto     = function() end,
     stopLoopFling    = function() end,
     stopLoopFlingAll = function() end,
+    syncEspAllToggle = function() end,
 }
 
 local function scope(block)
@@ -788,13 +791,14 @@ scope(function()
         if not plr or plr == lp or not plr.Character then return nil end
         if State.espEntries[plr.UserId] then return State.espEntries[plr.UserId] end
 
+        local edge = math.floor(State.espContrast * 255 + 0.5)
         local hl = Instance.new("Highlight")
         hl.Name = "BroaESP_" .. tostring(plr.UserId)
         hl.Adornee = plr.Character
         hl.FillColor = State.espColor
-        hl.OutlineColor = Color3.fromRGB(255, 255, 255)
-        hl.FillTransparency = 0.55
-        hl.OutlineTransparency = 0.05
+        hl.OutlineColor = Color3.fromRGB(edge, edge, edge)
+        hl.FillTransparency = 1 - (State.espVisibility * 0.82)
+        hl.OutlineTransparency = 1 - (State.espVisibility * 0.95)
         hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
         hl.Parent = Services.CoreGui
 
@@ -852,8 +856,12 @@ scope(function()
             if plr.Character then
                 local entry = createEspEntry(plr)
                 if entry then
+                    local edge = math.floor(State.espContrast * 255 + 0.5)
                     entry.Highlight.Adornee = plr.Character
                     entry.Highlight.FillColor = State.espColor
+                    entry.Highlight.OutlineColor = Color3.fromRGB(edge, edge, edge)
+                    entry.Highlight.FillTransparency = 1 - (State.espVisibility * 0.82)
+                    entry.Highlight.OutlineTransparency = 1 - (State.espVisibility * 0.95)
                     if entry.Label then
                         local st = entry.Label:FindFirstChildOfClass("UIStroke")
                         if st then st.Color = State.espColor end
@@ -929,7 +937,6 @@ scope(function()
 
     UI.ScreenGui = sg
 
-    -- ESP metadata live refresh loop
     task.spawn(function()
         while UI.ScreenGui and UI.ScreenGui.Parent do
             local lp = Services.Players.LocalPlayer
@@ -964,7 +971,6 @@ scope(function()
         end
     end)
 
-    -- Notification Stack Container (Bottom-Right)
     local nBox = Instance.new("Frame")
     nBox.Name = "NotificationStack"
     nBox.Parent = sg
@@ -1146,6 +1152,8 @@ scope(function()
             espDistanceEnabled= State.espDistanceEnabled,
             espHealthEnabled  = State.espHealthEnabled,
             toggleA           = State.toggleA,
+            espContrast       = State.espContrast,
+            espVisibility     = State.espVisibility,
             espColor          = {
                 math.floor(State.espColor.R * 255 + 0.5),
                 math.floor(State.espColor.G * 255 + 0.5),
@@ -1192,6 +1200,12 @@ scope(function()
                     if type(data.espDistanceEnabled) == "boolean" then State.espDistanceEnabled = data.espDistanceEnabled end
                     if type(data.espHealthEnabled) == "boolean" then State.espHealthEnabled = data.espHealthEnabled end
                     if type(data.toggleA) == "boolean" then State.toggleA = data.toggleA end
+                    if type(data.espContrast) == "number" then
+                        State.espContrast = math.clamp(data.espContrast, 0, 1)
+                    end
+                    if type(data.espVisibility) == "number" then
+                        State.espVisibility = math.clamp(data.espVisibility, 0, 1)
+                    end
                     if type(data.espColor) == "table" and #data.espColor >= 3 then
                         State.espColor = Color3.fromRGB(
                             math.clamp(tonumber(data.espColor[1]) or 78, 0, 255),
@@ -2689,7 +2703,6 @@ scope(function()
         return tab
     end
 
-    -- 1) 注册所有侧边栏标签页（注意 order 序号从 1 排到 10）
     UI.MainTab             = Fn.createTab("Main", "main", 0, 1, false)
     UI.PlayerTab           = Fn.createTab("Player", "player", 0, 2, true)
     UI.PlayerUserTab       = Fn.createTab("Player (User)", "user", 1, 3, false)
@@ -2701,7 +2714,6 @@ scope(function()
     UI.SettingsTab         = Fn.createTab("Settings", "settings", 0, 9, false)
     UI.Tab3D               = Fn.createTab("3D", "cube", 0, 10, false)
 
-    -- 2) 通用占位卡片小工厂（Player (User) 和 Server Info 共用，不用复制粘贴两遍）
     local function makePlaceholderCard(parent, titleText, descText)
         local card = Instance.new("Frame")
         card.Parent = parent
@@ -2752,24 +2764,19 @@ scope(function()
     makePlaceholderCard(UI.PlayerUserTab.Content, "PLAYER (USER)", "User-specific tools will be added here.")
     makePlaceholderCard(UI.ServerInfoTab.Content, "SERVER INFO", "Server details will be added here.")
 
-    -- ============================================
-    -- SERVER TAB (列表 + 中间Filter + 右上Refresh + 底部常驻Load More)
-    -- + SERVER SETTINGS TAB (Rejoin / Server Hop / Leave Game 卡片)
-    -- ============================================
     scope(function()
         local TS = game:GetService("TeleportService")
         local lp = Services.Players.LocalPlayer
         local t = State.activeTheme
 
-        local cachedServers = {}    -- 存已经加载到的所有服务器
-        local seenServerIds = {}    -- 防止翻页时出现重复服务器
-        local nextPageCursor = nil  -- Roblox 分页游标（用来点 Load More 拿下一页）
-        local sortAscending = false -- false = 人数从高到低，true = 从低到高
-        local isFetching = false    -- 防止连点重复请求
-        local serverRows = {}       -- 登记列表行，方便换肤
-        local settingCards = {}     -- 登记 Server Settings 里的 3 张卡片，方便换肤
+        local cachedServers = {}
+        local seenServerIds = {}
+        local nextPageCursor = nil
+        local sortAscending = false
+        local isFetching = false
+        local serverRows = {}
+        local settingCards = {}
 
-        -- 【A】Server 主页：全屏玻璃卡片容器（删掉顶部 4 个按钮后直接铺满整个页面）
         local listCard = Instance.new("Frame")
         listCard.Name = "ServerListCard"
         listCard.Parent = UI.ServerTab.Content
@@ -2784,7 +2791,6 @@ scope(function()
         Fn.addSheen(listCard, Cfg.SHEEN_CARD)
         local listStroke = Fn.addStroke(listCard, t.CardStroke, t.StrokeTrans, 1.3)
 
-        -- 顶栏：左标题 + 中间 Filter + 右上角 Refresh
         local header = Instance.new("Frame")
         header.Parent = listCard
         header.Position = UDim2.new(0, 10, 0, 8)
@@ -2804,7 +2810,6 @@ scope(function()
         listTitle.TextTruncate = Enum.TextTruncate.AtEnd
         listTitle.ZIndex = 6
 
-        -- 中间：Filter 排序按钮（AnchorPoint 0.5 精准居中）
         local filterBtn = Instance.new("TextButton")
         filterBtn.Parent = header
         filterBtn.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -2822,7 +2827,6 @@ scope(function()
         Fn.addCorner(filterBtn, 8)
         local filterStroke = Fn.addStroke(filterBtn, t.CardStroke, t.StrokeTrans, 1.2)
 
-        -- 右上角：Refresh 刷新按钮（AnchorPoint 1 贴右边）
         local refreshBtn = Instance.new("TextButton")
         refreshBtn.Parent = header
         refreshBtn.AnchorPoint = Vector2.new(1, 0.5)
@@ -2840,7 +2844,6 @@ scope(function()
         Fn.addCorner(refreshBtn, 8)
         local refreshStroke = Fn.addStroke(refreshBtn, t.BorderLight, 0.56, 1.2)
 
-        -- 中间可滚动区域：顶部空出 42px 给顶栏，底部空出 48px 给常驻按钮
         local srvScroll = Instance.new("ScrollingFrame")
         srvScroll.Parent = listCard
         srvScroll.Position = UDim2.new(0, 8, 0, 42)
@@ -2872,7 +2875,6 @@ scope(function()
         statusLbl.Visible = true
         statusLbl.ZIndex = 6
 
-        -- 最底部常驻按钮：放在 listCard 里面（不是 srvScroll 里面），所以永远不跟着滚走！
         local loadMoreBtn = Instance.new("TextButton")
         loadMoreBtn.Name = "LoadMoreServersBtn"
         loadMoreBtn.Parent = listCard
@@ -2902,7 +2904,6 @@ scope(function()
             end
         end
 
-        -- 联网抓取一页服务器（支持传 cursor 拿下一页）
         local function fetchServerPage(cursor)
             local url = "https://games.roblox.com/v1/games/" .. tostring(game.PlaceId) .. "/servers/Public?limit=100"
             if cursor and cursor ~= "" then
@@ -4210,17 +4211,47 @@ scope(function()
     Fn.addSheen(cpCard, Cfg.SHEEN_CARD)
     local cpStroke = Fn.addStroke(cpCard, t.CardStroke, t.StrokeTrans, 1.3)
 
-    -- One circular hue/saturation wheel image (not a collection of decorative dots).
-    local cpWheel = Instance.new("ImageLabel")
+    -- Procedural full hue/saturation wheel: no external rbxassetid dependency.
+    -- Each gradient spoke is centered halfway between the wheel center and edge.
+    -- This keeps rotation around the wheel's true center (not an offset pivot).
+    local cpWheel = Instance.new("Frame")
     cpWheel.Name = "ColorWheel"
     cpWheel.Parent = cpCard
     cpWheel.Position = UDim2.new(0, 10, 0, 8)
     cpWheel.Size = UDim2.new(0, 104, 0, 104)
     cpWheel.BackgroundTransparency = 1
     cpWheel.BorderSizePixel = 0
-    cpWheel.Image = "rbxassetid://6020299385"
-    cpWheel.ScaleType = Enum.ScaleType.Fit
+    cpWheel.ClipsDescendants = true
     cpWheel.ZIndex = 21
+    Fn.addCorner(cpWheel, "pill")
+
+    local wheelRadius = 51
+    for segment = 0, 359 do
+        local angle = math.rad(segment)
+        local hueColor = Color3.fromHSV(segment / 360, 1, 1)
+
+        local spoke = Instance.new("Frame")
+        spoke.Name = "HueGradientSegment"
+        spoke.Parent = cpWheel
+        spoke.AnchorPoint = Vector2.new(0.5, 0.5)
+        spoke.Position = UDim2.new(
+            0.5, math.cos(angle) * (wheelRadius / 2),
+            0.5, math.sin(angle) * (wheelRadius / 2)
+        )
+        spoke.Size = UDim2.new(0, wheelRadius, 0, 2.8)
+        spoke.Rotation = segment
+        spoke.BackgroundColor3 = Color3.new(1, 1, 1)
+        spoke.BorderSizePixel = 0
+        spoke.ZIndex = 21
+
+        local spokeGradient = Instance.new("UIGradient")
+        spokeGradient.Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+            ColorSequenceKeypoint.new(1, hueColor)
+        })
+        spokeGradient.Rotation = 0
+        spokeGradient.Parent = spoke
+    end
 
     local cpWheelHit = Instance.new("TextButton")
     cpWheelHit.Name = "ColorWheelInput"
@@ -4352,16 +4383,14 @@ scope(function()
     }
 
     Fn.espColorButtonPreview = nil
-    local cpContrastValue = 0.72
-    local cpVisibilityValue = 0.55
     local cpSliderRefs = {}
     local activePaletteSlider = nil
 
     local function applyEspPalette()
         local baseHue, baseSat, _ = State.espColor:ToHSV()
-        local previewColor = Color3.fromHSV(baseHue, baseSat, math.clamp(cpContrastValue, 0.05, 1))
+        local previewColor = Color3.fromHSV(baseHue, baseSat, math.clamp(State.espContrast, 0.05, 1))
         cpPreview.BackgroundColor3 = previewColor
-        cpPreview.BackgroundTransparency = 1 - cpVisibilityValue
+        cpPreview.BackgroundTransparency = 1 - State.espVisibility
         local rgb = getEspRgb()
         for index, box in ipairs(cpRgbBoxes) do
             box.PlaceholderText = tostring(rgb[index])
@@ -4369,14 +4398,14 @@ scope(function()
         if Fn.espColorButtonPreview and Fn.espColorButtonPreview.Parent then
             Fn.espColorButtonPreview.BackgroundColor3 = State.espColor
         end
-        local edge = math.floor(cpContrastValue * 255 + 0.5)
+        local edge = math.floor(State.espContrast * 255 + 0.5)
         local edgeColor = Color3.fromRGB(edge, edge, edge)
         for _, entry in pairs(State.espEntries) do
             if entry.Highlight then
                 entry.Highlight.FillColor = State.espColor
                 entry.Highlight.OutlineColor = edgeColor
-                entry.Highlight.FillTransparency = 1 - (cpVisibilityValue * 0.82)
-                entry.Highlight.OutlineTransparency = 1 - (cpVisibilityValue * 0.95)
+                entry.Highlight.FillTransparency = 1 - (State.espVisibility * 0.82)
+                entry.Highlight.OutlineTransparency = 1 - (State.espVisibility * 0.95)
             end
             if entry.Label then
                 local stroke = entry.Label:FindFirstChildOfClass("UIStroke")
@@ -4417,13 +4446,13 @@ scope(function()
     end
 
     local wheelDragging = false
-    local function selectWheelColor(screenPosition)
+    local function selectWheelColor(screenPosition, isDrag)
         local center = cpWheelHit.AbsolutePosition + (cpWheelHit.AbsoluteSize / 2)
         local radius = math.min(cpWheelHit.AbsoluteSize.X, cpWheelHit.AbsoluteSize.Y) * 0.49
         local dx = screenPosition.X - center.X
         local dy = screenPosition.Y - center.Y
         local distance = math.sqrt(dx * dx + dy * dy)
-        if distance > radius then return end
+        if not isDrag and distance > radius then return end
 
         local hue = (math.atan2(dy, dx) / (2 * math.pi)) % 1
         local saturation = math.clamp(distance / radius, 0, 1)
@@ -4435,7 +4464,7 @@ scope(function()
         if input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch then
             wheelDragging = true
-            selectWheelColor(input.Position)
+            selectWheelColor(input.Position, false)
         end
     end)
     cpWheelHit.InputEnded:Connect(function(input)
@@ -4449,7 +4478,7 @@ scope(function()
             input.UserInputType == Enum.UserInputType.MouseMovement
             or input.UserInputType == Enum.UserInputType.Touch
         ) then
-            selectWheelColor(input.Position)
+            selectWheelColor(input.Position, true)
         end
     end))
     Fn.track(Services.UserInputService.InputEnded:Connect(function(input)
@@ -4563,12 +4592,12 @@ scope(function()
         return setValue
     end
 
-    makePaletteSlider("Contrast · light / dark", 0, cpContrastValue, "Contrast", function(v)
-        cpContrastValue = v
+    makePaletteSlider("Contrast · light / dark", 0, State.espContrast, "Contrast", function(v)
+        State.espContrast = v
         applyEspPalette()
     end)
-    makePaletteSlider("Visibility", 49, cpVisibilityValue, "Visibility", function(v)
-        cpVisibilityValue = v
+    makePaletteSlider("Visibility", 49, State.espVisibility, "Visibility", function(v)
+        State.espVisibility = v
         applyEspPalette()
     end)
 
@@ -5047,6 +5076,7 @@ scope(function()
             Fn.rebuildEsp()
             Fn.notify("ESP On", "Highlighting " .. (p.DisplayName or p.Name), "AccentGreen", 1.8)
         end
+        Fn.syncEspAllToggle()
         refreshActionStates()
     end)
 
@@ -5600,6 +5630,10 @@ scope(function()
 
         local espCard, espSub = makeCard(allScroll, 1, 54, "ESP All", "Highlight everyone except you", "AccentPurple")
         local espBtn, setEspVisual = makeToggle(espCard, UDim2.new(1, -14, 0, 14), State.espAllEnabled)
+
+        Fn.syncEspAllToggle = function()
+            setEspVisual(State.espAllEnabled)
+        end
         espBtn.MouseButton1Click:Connect(function()
             State.espAllEnabled = not State.espAllEnabled
             if State.espAllEnabled then State.targetEspEnabled = false end
@@ -6156,7 +6190,11 @@ scope(function()
         local aeCard, aeSub = makeCard(scroll, 4, 54, "Auto Execute", "", "AccentPurple")
         local aeBtn, setAeVisual = makeToggle(aeCard, UDim2.new(1, -14, 0, 14), State.autoExecuteEnabled)
 
+        local queuedThisSession = false
+
         local function queueReload()
+            if queuedThisSession then return true end
+
             local queueFn = queue_on_teleport or queueonteleport
             if type(queueFn) ~= "function" then
                 return false, "Teleport queue API unavailable"
@@ -6182,6 +6220,7 @@ scope(function()
             ]], configPath, configPath, reloadURL)
 
             local ok, err = pcall(queueFn, queuedCode)
+            if ok then queuedThisSession = true end
             return ok, err
         end
 
