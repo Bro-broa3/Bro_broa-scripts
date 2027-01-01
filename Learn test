@@ -15,6 +15,7 @@ local Services = {
     Players          = game:GetService("Players"),
     Stats            = game:GetService("Stats"),
     VirtualUser      = game:GetService("VirtualUser"),
+    TeleportService  = game:GetService("TeleportService"),
 }
 
 local Cfg = {
@@ -441,6 +442,11 @@ local State = {
     loopGotoToken     = 0,
     loopFlingPlayer   = nil,
     loopFlingToken    = 0,
+    highPingHopEnabled  = false,
+    highPingHopMaxTries = 3,
+    highPingHopCooldown = 3,
+    highPingHopTries    = 0,
+    highPingHopLastTs   = 0,
 }
 
 local UI = {}
@@ -461,6 +467,7 @@ local Fn = {
     stopLoopFling    = function() end,
     stopLoopFlingAll = function() end,
     syncEspAllToggle = function() end,
+    syncHighPingHopToggle = function() end,
 }
 
 local function scope(block)
@@ -1159,6 +1166,11 @@ scope(function()
                 math.floor(State.espColor.G * 255 + 0.5),
                 math.floor(State.espColor.B * 255 + 0.5),
             },
+            highPingHopEnabled  = State.highPingHopEnabled,
+            highPingHopMaxTries = State.highPingHopMaxTries,
+            highPingHopCooldown = State.highPingHopCooldown,
+            highPingHopTries    = State.highPingHopTries,
+            highPingHopLastTs   = State.highPingHopLastTs,
         }
         local encOk, encoded = pcall(function()
             return Services.HttpService:JSONEncode(payload)
@@ -1212,6 +1224,21 @@ scope(function()
                             math.clamp(tonumber(data.espColor[2]) or 218, 0, 255),
                             math.clamp(tonumber(data.espColor[3]) or 255, 0, 255)
                         )
+                    end
+                    if type(data.highPingHopEnabled) == "boolean" then
+                        State.highPingHopEnabled = data.highPingHopEnabled
+                    end
+                    if type(data.highPingHopMaxTries) == "number" then
+                        State.highPingHopMaxTries = math.clamp(math.floor(data.highPingHopMaxTries + 0.5), 1, 10)
+                    end
+                    if type(data.highPingHopCooldown) == "number" then
+                        State.highPingHopCooldown = math.clamp(math.floor(data.highPingHopCooldown * 10 + 0.5) / 10, 0.5, 10)
+                    end
+                    if type(data.highPingHopTries) == "number" then
+                        State.highPingHopTries = math.max(0, math.floor(data.highPingHopTries))
+                    end
+                    if type(data.highPingHopLastTs) == "number" then
+                        State.highPingHopLastTs = data.highPingHopLastTs
                     end
                 end
             end
@@ -3250,6 +3277,247 @@ scope(function()
                 pcall(function()
                     if lp then lp:Kick("Left game") end
                 end)
+            end)
+        end)
+
+        Fn.serverHop = function()
+            task.spawn(function()
+                local failConn
+                failConn = TS.TeleportInitFailed:Connect(function(player)
+                    if player ~= lp then return end
+                    if failConn then failConn:Disconnect() end
+                    Fn.notify("Hop Retry", "Server full/failed, trying another...", "AccentOrange", 2.0)
+                    task.wait(1)
+                    pcall(function() TS:Teleport(game.PlaceId, lp) end)
+                end)
+
+                local pool = cachedServers
+                if #pool == 0 then
+                    local fetched = fetchServerPage(nil)
+                    pool = fetched or {}
+                end
+                local valid = {}
+                for _, s in ipairs(pool) do
+                    if s.id and s.id ~= game.JobId and (s.playing or 0) < (s.maxPlayers or 1) then
+                        table.insert(valid, s)
+                    end
+                end
+                if #valid > 0 then
+                    local pick = valid[math.random(1, #valid)]
+                    pcall(function()
+                        TS:TeleportToPlaceInstance(game.PlaceId, pick.id, lp)
+                    end)
+                else
+                    pcall(function()
+                        TS:Teleport(game.PlaceId, lp)
+                    end)
+                end
+            end)
+        end
+
+        scope(function()
+            local hpCard = Instance.new("Frame")
+            hpCard.LayoutOrder = 4
+            hpCard.Parent = setScroll
+            hpCard.Size = UDim2.new(1, 0, 0, 134)
+            hpCard.BackgroundColor3 = t.CardBg
+            hpCard.BackgroundTransparency = t.CardTrans
+            hpCard.BorderSizePixel = 0
+            hpCard.ClipsDescendants = true
+            hpCard.ZIndex = 4
+            Fn.addCorner(hpCard, Cfg.CARD_CORNER_RADIUS)
+            Fn.addSheen(hpCard, Cfg.SHEEN_CARD)
+            local hpStroke = Fn.addStroke(hpCard, t.CardStroke, t.StrokeTrans, 1.3)
+
+            local hpDot = Instance.new("Frame")
+            hpDot.Parent = hpCard
+            hpDot.Position = UDim2.new(0, 14, 0, 14)
+            hpDot.Size = UDim2.new(0, 8, 0, 8)
+            hpDot.BackgroundColor3 = t.AccentOrange
+            hpDot.BorderSizePixel = 0
+            hpDot.ZIndex = 5
+            Fn.addCorner(hpDot, "pill")
+
+            local hpTitle = Instance.new("TextLabel")
+            hpTitle.Parent = hpCard
+            hpTitle.BackgroundTransparency = 1
+            hpTitle.Position = UDim2.new(0, 28, 0, 9)
+            hpTitle.Size = UDim2.new(1, -94, 0, 18)
+            hpTitle.Font = Enum.Font.GothamBold
+            hpTitle.Text = "[Join Only] Auto Server Hop When High Ping"
+            hpTitle.TextSize = 11.5
+            hpTitle.TextColor3 = t.TextPrimary
+            hpTitle.TextXAlignment = Enum.TextXAlignment.Left
+            hpTitle.TextTruncate = Enum.TextTruncate.AtEnd
+            hpTitle.ZIndex = 5
+
+            local hpSub = Instance.new("TextLabel")
+            hpSub.Parent = hpCard
+            hpSub.BackgroundTransparency = 1
+            hpSub.Position = UDim2.new(0, 14, 0, 30)
+            hpSub.Size = UDim2.new(1, -94, 0, 16)
+            hpSub.Font = Enum.Font.Gotham
+            hpSub.Text = "180+ ms on first load | req Auto Execute"
+            hpSub.TextSize = 10.5
+            hpSub.TextColor3 = t.TextSecondary
+            hpSub.TextXAlignment = Enum.TextXAlignment.Left
+            hpSub.TextTruncate = Enum.TextTruncate.AtEnd
+            hpSub.ZIndex = 5
+
+            local initOn = State.highPingHopEnabled and State.autoExecuteEnabled
+            local hpToggle = Instance.new("TextButton")
+            hpToggle.Parent = hpCard
+            hpToggle.AnchorPoint = Vector2.new(1, 0)
+            hpToggle.Position = UDim2.new(1, -14, 0, 14)
+            hpToggle.Size = UDim2.new(0, 48, 0, 26)
+            hpToggle.BackgroundColor3 = initOn and t.AccentGreen or Color3.fromRGB(92, 100, 120)
+            hpToggle.BorderSizePixel = 0
+            hpToggle.Text = ""
+            hpToggle.AutoButtonColor = false
+            hpToggle.ZIndex = 6
+            Fn.addCorner(hpToggle, "pill")
+
+            local hpKnob = Instance.new("Frame")
+            hpKnob.Parent = hpToggle
+            hpKnob.AnchorPoint = Vector2.new(0, 0.5)
+            hpKnob.Position = initOn and UDim2.new(1, -23, 0.5, 0) or UDim2.new(0, 3, 0.5, 0)
+            hpKnob.Size = UDim2.new(0, 20, 0, 20)
+            hpKnob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+            hpKnob.BorderSizePixel = 0
+            hpKnob.ZIndex = 7
+            hpKnob.Active = false
+            Fn.addCorner(hpKnob, "pill")
+
+            local function setHpVisual(isOn)
+                local info = TweenInfo.new(0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+                Services.TweenService:Create(hpToggle, info, {
+                    BackgroundColor3 = isOn and State.activeTheme.AccentGreen or Color3.fromRGB(92, 100, 120),
+                }):Play()
+                Services.TweenService:Create(hpKnob, info, {
+                    Position = isOn and UDim2.new(1, -23, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
+                }):Play()
+            end
+
+            Fn.syncHighPingHopToggle = function()
+                setHpVisual(State.highPingHopEnabled and State.autoExecuteEnabled)
+            end
+
+            hpToggle.MouseButton1Click:Connect(function()
+                if not State.highPingHopEnabled then
+                    if not State.autoExecuteEnabled then
+                        State.highPingHopEnabled = false
+                        setHpVisual(false)
+                        Fn.notify("Auto Execute Required", "Turn on Auto Execute in Settings first", "AccentOrange", 2.5)
+                        return
+                    end
+                    State.highPingHopEnabled = true
+                    State.highPingHopTries = 0
+                    Fn.notify("High Ping Hop On", "Checks 180+ ms on first join only", "AccentGreen", 2.2)
+                else
+                    State.highPingHopEnabled = false
+                    State.highPingHopTries = 0
+                    Fn.notify("High Ping Hop Off", "Disabled join-only high ping hop", "AccentPurple", 1.8)
+                end
+                setHpVisual(State.highPingHopEnabled)
+                Fn.saveConfig(nil, true)
+            end)
+
+            local hpInputs = {}
+            local function makeHpInputRow(yPos, labelText, defaultText, onCommit)
+                local row = Instance.new("Frame")
+                row.Parent = hpCard
+                row.Position = UDim2.new(0, 14, 0, yPos)
+                row.Size = UDim2.new(1, -28, 0, 28)
+                row.BackgroundTransparency = 1
+                row.ZIndex = 5
+
+                local lbl = Instance.new("TextLabel")
+                lbl.Parent = row
+                lbl.BackgroundTransparency = 1
+                lbl.Size = UDim2.new(1, -86, 1, 0)
+                lbl.Font = Enum.Font.GothamSemibold
+                lbl.Text = labelText
+                lbl.TextSize = 11.5
+                lbl.TextColor3 = t.TextSecondary
+                lbl.TextXAlignment = Enum.TextXAlignment.Left
+                lbl.ZIndex = 6
+
+                local box = Instance.new("TextBox")
+                box.Parent = row
+                box.AnchorPoint = Vector2.new(1, 0.5)
+                box.Position = UDim2.new(1, 0, 0.5, 0)
+                box.Size = UDim2.new(0, 74, 0, 26)
+                box.BackgroundColor3 = t.InputBg
+                box.BackgroundTransparency = 0.04
+                box.BorderSizePixel = 0
+                box.Font = Enum.Font.GothamBold
+                box.TextSize = 11.5
+                box.TextColor3 = t.TextPrimary
+                box.PlaceholderColor3 = t.TextSecondary
+                box.TextXAlignment = Enum.TextXAlignment.Center
+                box.TextYAlignment = Enum.TextYAlignment.Center
+                box.ClearTextOnFocus = false
+                box.Text = defaultText
+                box.PlaceholderText = defaultText
+                box.ZIndex = 6
+                Fn.addCorner(box, 8)
+                local bStroke = Fn.addStroke(box, t.CardStroke, t.StrokeTrans, 1.2)
+
+                box.FocusLost:Connect(function()
+                    onCommit(box)
+                end)
+
+                table.insert(hpInputs, { Lbl = lbl, Box = box, Stroke = bStroke })
+            end
+
+            makeHpInputRow(58, "Max Tries (1 - 10)", tostring(State.highPingHopMaxTries), function(box)
+                local raw = tonumber((box.Text or ""):gsub("%s+", ""))
+                if not raw then
+                    box.Text = tostring(State.highPingHopMaxTries)
+                    Fn.notify("Invalid Tries", "Range is 1 to 10", "AccentOrange", 2.0)
+                    return
+                end
+                local rounded = math.floor(raw + 0.5)
+                if rounded < 1 or rounded > 10 then
+                    rounded = math.clamp(rounded, 1, 10)
+                    Fn.notify("Tries Out of Range", "Clamped to " .. tostring(rounded) .. " (1 - 10)", "AccentOrange", 2.2)
+                end
+                State.highPingHopMaxTries = rounded
+                box.Text = tostring(rounded)
+                Fn.saveConfig(nil, true)
+            end)
+
+            makeHpInputRow(94, "Hop Cooldown (0.5s - 10s)", tostring(State.highPingHopCooldown) .. "s", function(box)
+                local cleaned = (box.Text or ""):gsub("[sS%s]", "")
+                local raw = tonumber(cleaned)
+                if not raw then
+                    box.Text = tostring(State.highPingHopCooldown) .. "s"
+                    Fn.notify("Invalid Cooldown", "Range is 0.5s to 10s", "AccentOrange", 2.0)
+                    return
+                end
+                local rounded = math.floor(raw * 10 + 0.5) / 10
+                if rounded < 0.5 or rounded > 10 then
+                    rounded = math.clamp(rounded, 0.5, 10)
+                    Fn.notify("Cooldown Out of Range", "Clamped to " .. tostring(rounded) .. "s (0.5s - 10s)", "AccentOrange", 2.2)
+                end
+                State.highPingHopCooldown = rounded
+                box.Text = tostring(rounded) .. "s"
+                Fn.saveConfig(nil, true)
+            end)
+
+            Fn.onThemeApply(function(nt, info)
+                Services.TweenService:Create(hpCard, info, { BackgroundColor3 = nt.CardBg, BackgroundTransparency = nt.CardTrans }):Play()
+                Services.TweenService:Create(hpStroke, info, { Color = nt.CardStroke, Transparency = nt.StrokeTrans }):Play()
+                Services.TweenService:Create(hpDot, info, { BackgroundColor3 = nt.AccentOrange }):Play()
+                Services.TweenService:Create(hpTitle, info, { TextColor3 = nt.TextPrimary }):Play()
+                Services.TweenService:Create(hpSub, info, { TextColor3 = nt.TextSecondary }):Play()
+                Fn.syncHighPingHopToggle()
+                for _, item in ipairs(hpInputs) do
+                    Services.TweenService:Create(item.Lbl, info, { TextColor3 = nt.TextSecondary }):Play()
+                    Services.TweenService:Create(item.Box, info, { BackgroundColor3 = nt.InputBg, TextColor3 = nt.TextPrimary }):Play()
+                    item.Box.PlaceholderColor3 = nt.TextSecondary
+                    Services.TweenService:Create(item.Stroke, info, { Color = nt.CardStroke, Transparency = nt.StrokeTrans }):Play()
+                end
             end)
         end)
 
@@ -6256,6 +6524,11 @@ scope(function()
                 Fn.notify("Auto Execute", "Enabled - reload queued for the next teleport", "AccentGreen", 2.0)
             else
                 State.autoExecuteEnabled = false
+                if State.highPingHopEnabled then
+                    State.highPingHopEnabled = false
+                    State.highPingHopTries = 0
+                    Fn.syncHighPingHopToggle()
+                end
                 local saved = Fn.saveConfig(nil, true)
                 if saved then
                     Fn.notify("Auto Execute", "Disabled - queued reload will be skipped", "AccentPurple", 2.0)
@@ -6390,7 +6663,8 @@ scope(function()
         scaleBox.Font = Enum.Font.GothamBold
         scaleBox.Text = string.format("%.2fx", State.currentBaseScale)
         scaleBox.TextSize = 13
-        scaleBox.TextXAlignment = Enum.TextXAlignment.Left
+        scaleBox.TextXAlignment = Enum.TextXAlignment.Center
+        scaleBox.TextYAlignment = Enum.TextYAlignment.Center
         scaleBox.TextColor3 = Color3.fromRGB(255, 255, 255)
         scaleBox.ClearTextOnFocus = true
         scaleBox.ZIndex = 6
@@ -7032,6 +7306,102 @@ scope(function()
             Fn.setPingAccent(pingColor)
             Fn.setJumpingNumber(UI.PingValue, rounded, function(n) return tostring(n) .. " ms" end, pingColor)
             task.wait(1.2)
+        end
+    end)
+end)
+
+-- ============================================
+-- 17) [JOIN ONLY] AUTO SERVER HOP ON HIGH PING
+-- ============================================
+scope(function()
+    local HIGH_PING_MS = 180
+    local lp = Services.Players.LocalPlayer
+
+    local function readPingMs()
+        local pingMs = 0
+        pcall(function()
+            local net = Services.Stats.Network
+            local item = net and net:FindFirstChild("ServerStatsItem")
+            local pingItem = item and item:FindFirstChild("Data Ping")
+            if pingItem then pingMs = pingItem:GetValue() end
+        end)
+        if pingMs <= 0 and lp then
+            pcall(function() pingMs = lp:GetNetworkPing() * 1000 end)
+        end
+        return math.floor(pingMs + 0.5)
+    end
+
+    local function getStablePingMs()
+        for _ = 1, 3 do
+            local p = readPingMs()
+            if p > 0 then return p end
+            task.wait(0.5)
+        end
+        return readPingMs()
+    end
+
+    task.spawn(function()
+        if not (State.autoExecuteEnabled and State.highPingHopEnabled) then
+            return
+        end
+
+        -- 距离上次自动换服超过 3 分钟则重置连续尝试计数
+        if os.time() - (State.highPingHopLastTs or 0) > 180 then
+            State.highPingHopTries = 0
+            Fn.saveConfig(nil, true)
+        end
+
+        -- 1) 等待 Cooldown 秒后再测 Ping
+        task.wait(State.highPingHopCooldown)
+
+        if not (State.autoExecuteEnabled and State.highPingHopEnabled) then
+            return
+        end
+
+        local ping = getStablePingMs()
+        if ping < HIGH_PING_MS then
+            if State.highPingHopTries > 0 then
+                State.highPingHopTries = 0
+                Fn.saveConfig(nil, true)
+            end
+            return
+        end
+
+        -- 达到最大尝试次数：弹出通知并留在当前服
+        if State.highPingHopTries >= State.highPingHopMaxTries then
+            Fn.notify(
+                "Max Tries Reached",
+                string.format("High ping (%dms) - stopped at %d/%d tries", ping, State.highPingHopTries, State.highPingHopMaxTries),
+                "AccentOrange",
+                3.5
+            )
+            State.highPingHopTries = 0
+            Fn.saveConfig(nil, true)
+            return
+        end
+
+        -- 次数 +1 并存盘，等待 Cooldown 秒后换服
+        State.highPingHopTries = State.highPingHopTries + 1
+        State.highPingHopLastTs = os.time()
+        Fn.saveConfig(nil, true)
+
+        Fn.notify(
+            string.format("High Ping (%dms)", ping),
+            string.format("Hopping in %.1fs | Try %d/%d", State.highPingHopCooldown, State.highPingHopTries, State.highPingHopMaxTries),
+            "AccentOrange",
+            math.max(2.0, State.highPingHopCooldown)
+        )
+
+        task.wait(State.highPingHopCooldown)
+
+        if not (State.autoExecuteEnabled and State.highPingHopEnabled) then
+            return
+        end
+
+        if type(Fn.serverHop) == "function" then
+            Fn.serverHop()
+        else
+            pcall(function() Services.TeleportService:Teleport(game.PlaceId, lp) end)
         end
     end)
 end)
