@@ -370,7 +370,7 @@ local function CreateGUI()
             })
             
             local success, err = pcall(function()
-                loadstring(game:HttpGet('https://raw.githubusercontent.com/Bro-broa3/Bro_broa-scripts/refs/heads/main/dex.lua', true))()
+                loadstring(game:HttpGet('https://raw.githubusercontent.com/Bro-broa3/Bro_broa-scripts/refs/heads/main/Dex/Dex.lua', true))()
             end)
             
             loadNotify:Destroy()
