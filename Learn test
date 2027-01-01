@@ -443,8 +443,8 @@ local State = {
     loopFlingPlayer   = nil,
     loopFlingToken    = 0,
     highPingHopEnabled  = false,
-    highPingHopMaxTries = 3,
-    highPingHopCooldown = 3,
+    highPingHopMaxTries = 5,
+    highPingHopCooldown = 6.5,
     highPingHopTries    = 0,
     highPingHopLastTs   = 0,
 }
@@ -3471,7 +3471,8 @@ scope(function()
             end
 
             makeHpInputRow(58, "Max Tries (1 - 10)", tostring(State.highPingHopMaxTries), function(box)
-                local raw = tonumber((box.Text or ""):gsub("%s+", ""))
+                local cleaned = (box.Text or ""):gsub("%s+", "")
+                local raw = tonumber(cleaned)
                 if not raw then
                     box.Text = tostring(State.highPingHopMaxTries)
                     Fn.notify("Invalid Tries", "Range is 1 to 10", "AccentOrange", 2.0)
