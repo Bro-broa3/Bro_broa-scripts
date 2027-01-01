@@ -15,6 +15,7 @@ local Services = {
     Players          = game:GetService("Players"),
     Stats            = game:GetService("Stats"),
     VirtualUser      = game:GetService("VirtualUser"),
+    TeleportService  = game:GetService("TeleportService"),
 }
 
 local Cfg = {
@@ -441,6 +442,11 @@ local State = {
     loopGotoToken     = 0,
     loopFlingPlayer   = nil,
     loopFlingToken    = 0,
+    highPingHopEnabled  = false,
+    highPingHopMaxTries = 3,
+    highPingHopCooldown = 3,
+    highPingHopTries    = 0,
+    highPingHopLastTs   = 0,
 }
 
 local UI = {}
@@ -461,6 +467,7 @@ local Fn = {
     stopLoopFling    = function() end,
     stopLoopFlingAll = function() end,
     syncEspAllToggle = function() end,
+    syncHighPingHopToggle = function() end,
 }
 
 local function scope(block)
@@ -1159,6 +1166,11 @@ scope(function()
                 math.floor(State.espColor.G * 255 + 0.5),
                 math.floor(State.espColor.B * 255 + 0.5),
             },
+            highPingHopEnabled  = State.highPingHopEnabled,
+            highPingHopMaxTries = State.highPingHopMaxTries,
+            highPingHopCooldown = State.highPingHopCooldown,
+            highPingHopTries    = State.highPingHopTries,
+            highPingHopLastTs   = State.highPingHopLastTs,
         }
         local encOk, encoded = pcall(function()
             return Services.HttpService:JSONEncode(payload)
@@ -1212,6 +1224,21 @@ scope(function()
                             math.clamp(tonumber(data.espColor[2]) or 218, 0, 255),
                             math.clamp(tonumber(data.espColor[3]) or 255, 0, 255)
                         )
+                    end
+                    if type(data.highPingHopEnabled) == "boolean" then
+                        State.highPingHopEnabled = data.highPingHopEnabled
+                    end
+                    if type(data.highPingHopMaxTries) == "number" then
+                        State.highPingHopMaxTries = math.clamp(math.floor(data.highPingHopMaxTries + 0.5), 1, 10)
+                    end
+                    if type(data.highPingHopCooldown) == "number" then
+                        State.highPingHopCooldown = math.clamp(math.floor(data.highPingHopCooldown * 10 + 0.5) / 10, 0.5, 10)
+                    end
+                    if type(data.highPingHopTries) == "number" then
+                        State.highPingHopTries = math.max(0, math.floor(data.highPingHopTries))
+                    end
+                    if type(data.highPingHopLastTs) == "number" then
+                        State.highPingHopLastTs = data.highPingHopLastTs
                     end
                 end
             end
@@ -6390,7 +6417,7 @@ scope(function()
         scaleBox.Font = Enum.Font.GothamBold
         scaleBox.Text = string.format("%.2fx", State.currentBaseScale)
         scaleBox.TextSize = 13
-        scaleBox.TextXAlignment = Enum.TextXAlignment.Left
+        scaleBox.TextXAlignment = Enum.TextXAlignment.Center
         scaleBox.TextColor3 = Color3.fromRGB(255, 255, 255)
         scaleBox.ClearTextOnFocus = true
         scaleBox.ZIndex = 6
