@@ -443,8 +443,8 @@ local State = {
     loopFlingPlayer   = nil,
     loopFlingToken    = 0,
     highPingHopEnabled  = false,
-    highPingHopMaxTries = 3,
-    highPingHopCooldown = 3,
+    highPingHopMaxTries = 5,
+    highPingHopCooldown = 6.5,
     highPingHopTries    = 0,
     highPingHopLastTs   = 0,
 }
