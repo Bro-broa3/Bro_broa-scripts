@@ -614,6 +614,10 @@ scope(function()
     local oldPos = nil
 
     function Fn.flingPlayer(targetPlayer, silentSit)
+        if State.isFlinging then
+            return false
+        end
+
         local lp = Services.Players.LocalPlayer
         local char = lp and lp.Character
         local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -630,151 +634,168 @@ scope(function()
         local accessory = tChar:FindFirstChildOfClass("Accessory")
         local handle = accessory and accessory:FindFirstChild("Handle")
 
-        if root.Velocity.Magnitude < 50 then
-            oldPos = root.CFrame
-        end
         if tHum and tHum.Sit and not silentSit then
             Fn.notify("Error Occurred", "Target is sitting", "AccentRed", 2.5)
             return false
         end
-
-        local cam = workspace.CurrentCamera
-        if cam then
-            if tHead then
-                cam.CameraSubject = tHead
-            elseif handle then
-                cam.CameraSubject = handle
-            elseif tHum and tRoot then
-                cam.CameraSubject = tHum
-            end
-        end
-
         if not tChar:FindFirstChildWhichIsA("BasePart") then
             return false
         end
-
-        local function fPos(basePart, pos, ang)
-            local cf = CFrame.new(basePart.Position) * pos * ang
-            root.CFrame = cf
-            char:PivotTo(cf)
-            root.Velocity = Vector3.new(9e7, 9e7 * 10, 9e7)
-            root.RotVelocity = Vector3.new(9e8, 9e8, 9e8)
-        end
-
-        local function sfBasePart(basePart)
-            local timeToWait = 2
-            local startTime = tick()
-            local angle = 0
-
-            repeat
-                if root and tHum then
-                    if basePart.Velocity.Magnitude < 50 then
-                        angle = angle + 100
-                        local velOffset = tHum.MoveDirection * (basePart.Velocity.Magnitude / 1.25)
-
-                        fPos(basePart, CFrame.new(0, 1.5, 0) + velOffset, CFrame.Angles(math.rad(angle), 0, 0))
-                        task.wait()
-                        fPos(basePart, CFrame.new(0, -1.5, 0) + velOffset, CFrame.Angles(math.rad(angle), 0, 0))
-                        task.wait()
-                        fPos(basePart, CFrame.new(2.25, 1.5, -2.25) + velOffset, CFrame.Angles(math.rad(angle), 0, 0))
-                        task.wait()
-                        fPos(basePart, CFrame.new(-2.25, -1.5, 2.25) + velOffset, CFrame.Angles(math.rad(angle), 0, 0))
-                        task.wait()
-                        fPos(basePart, CFrame.new(0, 1.5, 0) + tHum.MoveDirection, CFrame.Angles(math.rad(angle), 0, 0))
-                        task.wait()
-                        fPos(basePart, CFrame.new(0, -1.5, 0) + tHum.MoveDirection, CFrame.Angles(math.rad(angle), 0, 0))
-                        task.wait()
-                    else
-                        local spd = tHum.WalkSpeed
-                        local tVel = tRoot and (tRoot.Velocity.Magnitude / 1.25) or 0
-
-                        fPos(basePart, CFrame.new(0, 1.5, spd), CFrame.Angles(math.rad(90), 0, 0))
-                        task.wait()
-                        fPos(basePart, CFrame.new(0, -1.5, -spd), CFrame.Angles(0, 0, 0))
-                        task.wait()
-                        fPos(basePart, CFrame.new(0, 1.5, spd), CFrame.Angles(math.rad(90), 0, 0))
-                        task.wait()
-                        fPos(basePart, CFrame.new(0, 1.5, tVel), CFrame.Angles(math.rad(90), 0, 0))
-                        task.wait()
-                        fPos(basePart, CFrame.new(0, -1.5, -tVel), CFrame.Angles(0, 0, 0))
-                        task.wait()
-                        fPos(basePart, CFrame.new(0, 1.5, tVel), CFrame.Angles(math.rad(90), 0, 0))
-                        task.wait()
-                        fPos(basePart, CFrame.new(0, -1.5, 0), CFrame.Angles(math.rad(90), 0, 0))
-                        task.wait()
-                        fPos(basePart, CFrame.new(0, -1.5, 0), CFrame.Angles(0, 0, 0))
-                        task.wait()
-                        fPos(basePart, CFrame.new(0, -1.5, 0), CFrame.Angles(math.rad(-90), 0, 0))
-                        task.wait()
-                        fPos(basePart, CFrame.new(0, -1.5, 0), CFrame.Angles(0, 0, 0))
-                        task.wait()
-                    end
-                else
-                    break
-                end
-            until basePart.Velocity.Magnitude > 500
-                or basePart.Parent ~= tChar
-                or targetPlayer.Parent ~= Services.Players
-                or tChar.Parent == nil
-                or tHum.Sit
-                or hum.Health <= 0
-                or tick() > startTime + timeToWait
-        end
-
-        workspace.FallenPartsDestroyHeight = 0 / 0
-
-        local bv = Instance.new("BodyVelocity")
-        bv.Name = "EpixVel"
-        bv.Velocity = Vector3.new(9e8, 9e8, 9e8)
-        bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
-        bv.Parent = root
-
-        hum:SetStateEnabled(Enum.HumanoidStateType.Seated, false)
-
-        if tRoot and tHead then
-            if (tRoot.Position - tHead.Position).Magnitude > 5 then
-                sfBasePart(tHead)
-            else
-                sfBasePart(tRoot)
-            end
-        elseif tRoot then
-            sfBasePart(tRoot)
-        elseif tHead then
-            sfBasePart(tHead)
-        elseif handle then
-            sfBasePart(handle)
-        else
-            bv:Destroy()
-            hum:SetStateEnabled(Enum.HumanoidStateType.Seated, true)
-            if cam then cam.CameraSubject = hum end
-            workspace.FallenPartsDestroyHeight = oldFpdh
+        if not (tRoot or tHead or handle) then
             Fn.notify("Error Occurred", "Target is missing everything", "AccentRed", 2.5)
             return false
         end
 
-        bv:Destroy()
-        hum:SetStateEnabled(Enum.HumanoidStateType.Seated, true)
-        if cam then cam.CameraSubject = hum end
-
-        if oldPos then
-            local restoreCF = oldPos * CFrame.new(0, 0.5, 0)
-            local guard = 0
-            repeat
-                root.CFrame = restoreCF
-                char:PivotTo(restoreCF)
-                hum:ChangeState(Enum.HumanoidStateType.GettingUp)
-                for _, part in ipairs(char:GetChildren()) do
-                    if part:IsA("BasePart") then
-                        part.Velocity, part.RotVelocity = Vector3.zero, Vector3.zero
-                    end
-                end
-                guard = guard + 1
-                task.wait()
-            until (root.Position - oldPos.Position).Magnitude < 25 or guard > 40
+        State.isFlinging = true
+        if root.Velocity.Magnitude < 50 then
+            oldPos = root.CFrame
         end
 
+        local function restoreCamera()
+            local c = workspace.CurrentCamera
+            if not c then return end
+            local viewPlr = State.viewingPlayer
+            local viewHum = viewPlr and viewPlr.Character and viewPlr.Character:FindFirstChildOfClass("Humanoid")
+            if viewHum then
+                c.CameraSubject = viewHum
+            elseif hum and hum.Parent then
+                c.CameraSubject = hum
+            end
+        end
+
+        local bv = nil
+        local ok = pcall(function()
+            local cam = workspace.CurrentCamera
+            if cam then
+                if tHead then
+                    cam.CameraSubject = tHead
+                elseif handle then
+                    cam.CameraSubject = handle
+                elseif tHum and tRoot then
+                    cam.CameraSubject = tHum
+                end
+            end
+
+            local function fPos(basePart, pos, ang)
+                local cf = CFrame.new(basePart.Position) * pos * ang
+                root.CFrame = cf
+                char:PivotTo(cf)
+                root.Velocity = Vector3.new(9e7, 9e7 * 10, 9e7)
+                root.RotVelocity = Vector3.new(9e8, 9e8, 9e8)
+            end
+
+            local function sfBasePart(basePart)
+                local timeToWait = 2
+                local startTime = tick()
+                local angle = 0
+
+                repeat
+                    if root and root.Parent and tHum then
+                        if basePart.Velocity.Magnitude < 50 then
+                            angle = angle + 100
+                            local velOffset = tHum.MoveDirection * (basePart.Velocity.Magnitude / 1.25)
+
+                            fPos(basePart, CFrame.new(0, 1.5, 0) + velOffset, CFrame.Angles(math.rad(angle), 0, 0))
+                            task.wait()
+                            fPos(basePart, CFrame.new(0, -1.5, 0) + velOffset, CFrame.Angles(math.rad(angle), 0, 0))
+                            task.wait()
+                            fPos(basePart, CFrame.new(2.25, 1.5, -2.25) + velOffset, CFrame.Angles(math.rad(angle), 0, 0))
+                            task.wait()
+                            fPos(basePart, CFrame.new(-2.25, -1.5, 2.25) + velOffset, CFrame.Angles(math.rad(angle), 0, 0))
+                            task.wait()
+                            fPos(basePart, CFrame.new(0, 1.5, 0) + tHum.MoveDirection, CFrame.Angles(math.rad(angle), 0, 0))
+                            task.wait()
+                            fPos(basePart, CFrame.new(0, -1.5, 0) + tHum.MoveDirection, CFrame.Angles(math.rad(angle), 0, 0))
+                            task.wait()
+                        else
+                            local spd = tHum.WalkSpeed
+                            local tVel = tRoot and (tRoot.Velocity.Magnitude / 1.25) or 0
+
+                            fPos(basePart, CFrame.new(0, 1.5, spd), CFrame.Angles(math.rad(90), 0, 0))
+                            task.wait()
+                            fPos(basePart, CFrame.new(0, -1.5, -spd), CFrame.Angles(0, 0, 0))
+                            task.wait()
+                            fPos(basePart, CFrame.new(0, 1.5, spd), CFrame.Angles(math.rad(90), 0, 0))
+                            task.wait()
+                            fPos(basePart, CFrame.new(0, 1.5, tVel), CFrame.Angles(math.rad(90), 0, 0))
+                            task.wait()
+                            fPos(basePart, CFrame.new(0, -1.5, -tVel), CFrame.Angles(0, 0, 0))
+                            task.wait()
+                            fPos(basePart, CFrame.new(0, 1.5, tVel), CFrame.Angles(math.rad(90), 0, 0))
+                            task.wait()
+                            fPos(basePart, CFrame.new(0, -1.5, 0), CFrame.Angles(math.rad(90), 0, 0))
+                            task.wait()
+                            fPos(basePart, CFrame.new(0, -1.5, 0), CFrame.Angles(0, 0, 0))
+                            task.wait()
+                            fPos(basePart, CFrame.new(0, -1.5, 0), CFrame.Angles(math.rad(-90), 0, 0))
+                            task.wait()
+                            fPos(basePart, CFrame.new(0, -1.5, 0), CFrame.Angles(0, 0, 0))
+                            task.wait()
+                        end
+                    else
+                        break
+                    end
+                until basePart.Velocity.Magnitude > 500
+                    or basePart.Parent ~= tChar
+                    or targetPlayer.Parent ~= Services.Players
+                    or tChar.Parent == nil
+                    or (tHum and tHum.Sit)
+                    or hum.Health <= 0
+                    or tick() > startTime + timeToWait
+            end
+
+            workspace.FallenPartsDestroyHeight = 0 / 0
+
+            bv = Instance.new("BodyVelocity")
+            bv.Name = "EpixVel"
+            bv.Velocity = Vector3.new(9e8, 9e8, 9e8)
+            bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+            bv.Parent = root
+
+            hum:SetStateEnabled(Enum.HumanoidStateType.Seated, false)
+
+            if tRoot and tHead then
+                if (tRoot.Position - tHead.Position).Magnitude > 5 then
+                    sfBasePart(tHead)
+                else
+                    sfBasePart(tRoot)
+                end
+            elseif tRoot then
+                sfBasePart(tRoot)
+            elseif tHead then
+                sfBasePart(tHead)
+            elseif handle then
+                sfBasePart(handle)
+            end
+
+            if oldPos and root and root.Parent and char and char.Parent then
+                local restoreCF = oldPos * CFrame.new(0, 0.5, 0)
+                local guard = 0
+                repeat
+                    root.CFrame = restoreCF
+                    char:PivotTo(restoreCF)
+                    hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+                    for _, part in ipairs(char:GetChildren()) do
+                        if part:IsA("BasePart") then
+                            part.Velocity, part.RotVelocity = Vector3.zero, Vector3.zero
+                        end
+                    end
+                    guard = guard + 1
+                    task.wait()
+                until not root.Parent or (root.Position - oldPos.Position).Magnitude < 25 or guard > 40
+            end
+        end)
+
+        if bv and bv.Parent then
+            bv:Destroy()
+        end
+        if hum and hum.Parent then
+            hum:SetStateEnabled(Enum.HumanoidStateType.Seated, true)
+        end
+        restoreCamera()
         workspace.FallenPartsDestroyHeight = oldFpdh
-        return true
+        State.isFlinging = false
+        return ok
     end
 
     local function destroyEspEntry(entry)
@@ -3300,41 +3321,6 @@ scope(function()
             end)
         end)
 
-        Fn.serverHop = function()
-            task.spawn(function()
-                local failConn
-                failConn = TS.TeleportInitFailed:Connect(function(player)
-                    if player ~= lp then return end
-                    if failConn then failConn:Disconnect() end
-                    Fn.notify("Hop Retry", "Server full/failed, trying another...", "AccentOrange", 2.0)
-                    task.wait(1)
-                    pcall(function() TS:Teleport(game.PlaceId, lp) end)
-                end)
-
-                local pool = cachedServers
-                if #pool == 0 then
-                    local fetched = fetchServerPage(nil)
-                    pool = fetched or {}
-                end
-                local valid = {}
-                for _, s in ipairs(pool) do
-                    if s.id and s.id ~= game.JobId and (s.playing or 0) < (s.maxPlayers or 1) then
-                        table.insert(valid, s)
-                    end
-                end
-                if #valid > 0 then
-                    local pick = valid[math.random(1, #valid)]
-                    pcall(function()
-                        TS:TeleportToPlaceInstance(game.PlaceId, pick.id, lp)
-                    end)
-                else
-                    pcall(function()
-                        TS:Teleport(game.PlaceId, lp)
-                    end)
-                end
-            end)
-        end
-
         scope(function()
             local hpCard = Instance.new("Frame")
             hpCard.LayoutOrder = 4
@@ -5395,34 +5381,18 @@ scope(function()
 
     Fn.openFunctions = function(targetPlayer)
         local lp = Services.Players.LocalPlayer
-        State.selectedPlayer = targetPlayer
-        if targetPlayer then
-            local isSelf = (lp ~= nil and targetPlayer == lp)
-            fnTitle.Text = "Functions - " .. (targetPlayer.DisplayName or targetPlayer.Name)
-            tDispLbl.Text = targetPlayer.DisplayName or targetPlayer.Name
-            tUserLbl.Text = "@" .. targetPlayer.Name
-            metaAccountId.Text = tostring(targetPlayer.UserId)
-            metaAge.Text = tostring(targetPlayer.AccountAge) .. " days"
-            metaTeam.Text = targetPlayer.Team and targetPlayer.Team.Name or "None"
-            local hum = targetPlayer.Character and targetPlayer.Character:FindFirstChildOfClass("Humanoid")
-            metaHealth.Text = hum and string.format("%d/%d", math.floor(hum.Health + 0.5), math.floor(hum.MaxHealth + 0.5)) or "N/A"
-            metaRole.Text = isSelf and "Local User" or "Target"
+        State.fnHudConns = State.fnHudConns or {}
+        State.fnHpConns = State.fnHpConns or {}
 
-            if State.thumbCache[targetPlayer.UserId] then
-                tAvImg.Image = State.thumbCache[targetPlayer.UserId]
-            else
-                tAvImg.Image = ""
-                task.spawn(function()
-                    local ok, thumb = pcall(function()
-                        return Services.Players:GetUserThumbnailAsync(targetPlayer.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
-                    end)
-                    if ok and thumb and tAvImg and tAvImg.Parent then
-                        State.thumbCache[targetPlayer.UserId] = thumb
-                        tAvImg.Image = thumb
-                    end
-                end)
+        local function clearConns(list)
+            for _, conn in ipairs(list) do
+                conn:Disconnect()
             end
-        else
+            table.clear(list)
+        end
+
+        local function resetNoTarget()
+            State.selectedPlayer = nil
             fnTitle.Text = "Functions"
             tDispLbl.Text = "No Target"
             tUserLbl.Text = "@unknown"
@@ -5432,8 +5402,116 @@ scope(function()
             metaHealth.Text = "-"
             metaRole.Text = "-"
             tAvImg.Image = ""
+            refreshActionStates()
         end
-        refreshActionStates()
+
+        clearConns(State.fnHudConns)
+        clearConns(State.fnHpConns)
+        State.selectedPlayer = targetPlayer
+
+        if targetPlayer then
+            local isSelf = (lp ~= nil and targetPlayer == lp)
+            fnTitle.Text = "Functions - " .. (targetPlayer.DisplayName or targetPlayer.Name)
+            tDispLbl.Text = targetPlayer.DisplayName or targetPlayer.Name
+            tUserLbl.Text = "@" .. targetPlayer.Name
+            metaAccountId.Text = tostring(targetPlayer.UserId)
+            metaAge.Text = tostring(targetPlayer.AccountAge) .. " days"
+            metaRole.Text = isSelf and "Local User" or "Target"
+
+            local function updateTeam()
+                if not metaTeam or not metaTeam.Parent then
+                    clearConns(State.fnHudConns)
+                    clearConns(State.fnHpConns)
+                    return
+                end
+                metaTeam.Text = targetPlayer.Team and targetPlayer.Team.Name or "None"
+            end
+
+            local function updateHealth(hum)
+                if not metaHealth or not metaHealth.Parent then
+                    clearConns(State.fnHudConns)
+                    clearConns(State.fnHpConns)
+                    return
+                end
+                metaHealth.Text = string.format("%d/%d", math.floor(hum.Health + 0.5), math.floor(hum.MaxHealth + 0.5))
+            end
+
+            local function hookChar(char)
+                clearConns(State.fnHpConns)
+                if not char then
+                    if metaHealth and metaHealth.Parent then
+                        metaHealth.Text = "N/A"
+                    end
+                    return
+                end
+                local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 5)
+                if State.selectedPlayer ~= targetPlayer or targetPlayer.Character ~= char then
+                    return
+                end
+                if not hum then
+                    if metaHealth and metaHealth.Parent then
+                        metaHealth.Text = "N/A"
+                    end
+                    return
+                end
+                updateHealth(hum)
+                table.insert(State.fnHpConns, hum.HealthChanged:Connect(function()
+                    updateHealth(hum)
+                end))
+                table.insert(State.fnHpConns, hum:GetPropertyChangedSignal("MaxHealth"):Connect(function()
+                    updateHealth(hum)
+                end))
+            end
+
+            updateTeam()
+            if targetPlayer.Character and targetPlayer.Character:FindFirstChildOfClass("Humanoid") then
+                hookChar(targetPlayer.Character)
+            else
+                metaHealth.Text = "N/A"
+                if targetPlayer.Character then
+                    task.spawn(hookChar, targetPlayer.Character)
+                end
+            end
+
+            table.insert(State.fnHudConns, targetPlayer:GetPropertyChangedSignal("Team"):Connect(updateTeam))
+            table.insert(State.fnHudConns, targetPlayer.CharacterAdded:Connect(hookChar))
+            table.insert(State.fnHudConns, targetPlayer.CharacterRemoving:Connect(function(char)
+                if targetPlayer.Character ~= char then return end
+                clearConns(State.fnHpConns)
+                if metaHealth and metaHealth.Parent then
+                    metaHealth.Text = "N/A"
+                end
+            end))
+            table.insert(State.fnHudConns, Services.Players.PlayerRemoving:Connect(function(plr)
+                if plr == targetPlayer and State.selectedPlayer == targetPlayer then
+                    clearConns(State.fnHudConns)
+                    clearConns(State.fnHpConns)
+                    if tDispLbl and tDispLbl.Parent then
+                        resetNoTarget()
+                    end
+                end
+            end))
+
+            if State.thumbCache[targetPlayer.UserId] then
+                tAvImg.Image = State.thumbCache[targetPlayer.UserId]
+            else
+                tAvImg.Image = ""
+                task.spawn(function()
+                    local ok, thumb = pcall(function()
+                        return Services.Players:GetUserThumbnailAsync(targetPlayer.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
+                    end)
+                    if ok and thumb then
+                        State.thumbCache[targetPlayer.UserId] = thumb
+                        if State.selectedPlayer == targetPlayer and tAvImg and tAvImg.Parent then
+                            tAvImg.Image = thumb
+                        end
+                    end
+                end)
+            end
+            refreshActionStates()
+        else
+            resetNoTarget()
+        end
         showFnWin()
     end
 
