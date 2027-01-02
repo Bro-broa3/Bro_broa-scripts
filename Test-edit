@@ -376,6 +376,9 @@ local State = {
     friendIds         = {},
     thumbCache        = {},
     espEntries        = {}, -- [UserId] = { Highlight, Billboard, Label, Player }
+    espTargetPlayer   = nil,
+    savedHumanoidDefaults = setmetatable({}, { __mode = "k" }),
+    originalGravity   = workspace.Gravity,
     espCharConns = {},
     hasFileApi        = (type(writefile) == "function" and type(readfile) == "function" and type(isfile) == "function"),
     saveConfigEnabled = true,
@@ -470,6 +473,8 @@ local Fn = {
     stopLoopFling    = function() end,
     stopLoopFlingAll = function() end,
     syncEspAllToggle = function() end,
+    syncViewRandomToggle = function() end,
+    syncSaveThemeToggle = function() end,
     syncHighPingHopToggle = function() end,
 }
 
@@ -587,6 +592,9 @@ scope(function()
         State.viewingPlayer = nil
         State.viewRandomActive = false
         State.viewRandomToken = State.viewRandomToken + 1
+        if Fn.syncViewRandomToggle then
+            pcall(Fn.syncViewRandomToggle)
+        end
         local lp = Services.Players.LocalPlayer
         local cam = workspace.CurrentCamera
         local hum = lp and lp.Character and lp.Character:FindFirstChildOfClass("Humanoid")
@@ -603,11 +611,20 @@ scope(function()
     Fn.stopLoopFling = function()
         State.loopFlingPlayer = nil
         State.loopFlingToken = State.loopFlingToken + 1
+        if Fn.refreshActionStates then
+            pcall(Fn.refreshActionStates)
+        end
     end
 
     Fn.stopLoopFlingAll = function()
         State.loopFlingAll = false
         State.loopFlingAllToken = State.loopFlingAllToken + 1
+        if Fn.setLoopFlingAllVisual then
+            pcall(Fn.setLoopFlingAllVisual, false)
+        end
+        if Fn.refreshActionStates then
+            pcall(Fn.refreshActionStates)
+        end
     end
 
     local oldFpdh = workspace.FallenPartsDestroyHeight
@@ -647,9 +664,10 @@ scope(function()
         end
 
         State.isFlinging = true
-        if root.Velocity.Magnitude < 50 then
-            oldPos = root.CFrame
-        end
+        oldPos = root.CFrame
+        local flingGui = UI.ScreenGui
+        local flingToken = (State.flingToken or 0) + 1
+        State.flingToken = flingToken
 
         local function restoreCamera()
             local c = workspace.CurrentCamera
@@ -690,6 +708,7 @@ scope(function()
                 local angle = 0
 
                 repeat
+                    if State.flingToken ~= flingToken or not flingGui or not flingGui.Parent then break end
                     if root and root.Parent and tHum then
                         if basePart.Velocity.Magnitude < 50 then
                             angle = angle + 100
@@ -741,11 +760,12 @@ scope(function()
                     or tChar.Parent == nil
                     or (tHum and tHum.Sit)
                     or hum.Health <= 0
+                    or State.flingToken ~= flingToken
+                    or not flingGui or not flingGui.Parent
                     or tick() > startTime + timeToWait
             end
 
-            workspace.FallenPartsDestroyHeight = 0 / 0
-
+            -- Leave FallenPartsDestroyHeight unchanged; NaN is not a valid safety boundary.
             bv = Instance.new("BodyVelocity")
             bv.Name = "EpixVel"
             bv.Velocity = Vector3.new(9e8, 9e8, 9e8)
@@ -814,13 +834,44 @@ scope(function()
             State.espEntries[uid] = nil
         end
         State.targetEspEnabled = false
+        State.espTargetPlayer = nil
         State.espAllEnabled = false
     end
 
     local function createEspEntry(plr)
         local lp = Services.Players.LocalPlayer
         if not plr or plr == lp or not plr.Character then return nil end
-        if State.espEntries[plr.UserId] then return State.espEntries[plr.UserId] end
+        local existing = State.espEntries[plr.UserId]
+        if existing then
+            local head = plr.Character:FindFirstChild("Head") or plr.Character:FindFirstChildWhichIsA("BasePart")
+            if head then
+                if existing.Highlight then existing.Highlight.Adornee = plr.Character end
+                if not existing.Billboard then
+                    local bb = Instance.new("BillboardGui")
+                    bb.Name = "BroaESPTag_" .. tostring(plr.UserId)
+                    bb.Adornee = head
+                    bb.Size = UDim2.new(0, 220, 0, 34)
+                    bb.StudsOffset = Vector3.new(0, 2.6, 0)
+                    bb.AlwaysOnTop = true
+                    bb.Parent = Services.CoreGui
+                    local lbl = Instance.new("TextLabel")
+                    lbl.Size = UDim2.new(1, 0, 1, 0)
+                    lbl.BackgroundColor3 = Color3.fromRGB(16, 20, 30)
+                    lbl.BackgroundTransparency = 0.25
+                    lbl.Font = Enum.Font.GothamBold
+                    lbl.TextSize = 11
+                    lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+                    lbl.TextWrapped = true
+                    lbl.Parent = bb
+                    Fn.addCorner(lbl, 8)
+                    Fn.addStroke(lbl, State.espColor, 0.25, 1.2)
+                    existing.Billboard, existing.Label = bb, lbl
+                else
+                    existing.Billboard.Adornee = head
+                end
+            end
+            return existing
+        end
 
         local edge = math.floor(State.espContrast * 255 + 0.5)
         local hl = Instance.new("Highlight")
@@ -872,8 +923,8 @@ scope(function()
                     desired[plr.UserId] = plr
                 end
             end
-        elseif State.targetEspEnabled and State.selectedPlayer and State.selectedPlayer ~= lp then
-            desired[State.selectedPlayer.UserId] = State.selectedPlayer
+        elseif State.targetEspEnabled and State.espTargetPlayer and State.espTargetPlayer ~= lp then
+            desired[State.espTargetPlayer.UserId] = State.espTargetPlayer
         end
 
         for uid, entry in pairs(State.espEntries) do
@@ -889,6 +940,13 @@ scope(function()
                 if entry then
                     local edge = math.floor(State.espContrast * 255 + 0.5)
                     entry.Highlight.Adornee = plr.Character
+                    local head = plr.Character:FindFirstChild("Head") or plr.Character:FindFirstChildWhichIsA("BasePart")
+                    if entry.Billboard then
+                        entry.Billboard.Adornee = head
+                    elseif head then
+                        local replacement = createEspEntry(plr)
+                        if replacement then entry = replacement end
+                    end
                     entry.Highlight.FillColor = State.espColor
                     entry.Highlight.OutlineColor = Color3.fromRGB(edge, edge, edge)
                     entry.Highlight.FillTransparency = 1 - (State.espVisibility * 0.82)
@@ -942,11 +1000,30 @@ scope(function()
     sg.IgnoreGuiInset = true
 
     sg.Destroying:Connect(function()
+        State.flingToken = (State.flingToken or 0) + 1
         Fn.clearEsp()
         Fn.stopView()
         Fn.stopLoopGoto()
         Fn.stopLoopFling()
         Fn.stopLoopFlingAll()
+        if State.playerStats.Gravity.Enabled then
+            workspace.Gravity = State.originalGravity
+            State.playerStats.Gravity.Enabled = false
+        end
+        local currentPlayer = Services.Players.LocalPlayer
+        local currentCharacter = currentPlayer and currentPlayer.Character
+        local currentHumanoid = currentCharacter and currentCharacter:FindFirstChildOfClass("Humanoid")
+        if currentHumanoid then
+            local defaults = State.savedHumanoidDefaults[currentHumanoid]
+            if defaults then
+                pcall(function()
+                    currentHumanoid.WalkSpeed = defaults.WalkSpeed
+                    currentHumanoid.UseJumpPower = defaults.UseJumpPower
+                    currentHumanoid.JumpPower = defaults.JumpPower
+                    currentHumanoid.JumpHeight = defaults.JumpHeight
+                end)
+            end
+        end
         if State.render3DConn and State.render3DConn.Connected then
             State.render3DConn:Disconnect()
         end
@@ -964,6 +1041,12 @@ scope(function()
         end
         table.clear(State.connections)
         table.clear(State.teamConns)
+        for _, group in ipairs({State.fnHudConns or {}, State.fnHpConns or {}}) do
+            for _, conn in ipairs(group) do
+                if conn and conn.Connected then pcall(function() conn:Disconnect() end) end
+            end
+            table.clear(group)
+        end
     end)
 
     UI.ScreenGui = sg
@@ -977,7 +1060,15 @@ scope(function()
                 if not plr or not plr.Parent or plr == lp then
                     destroyEspEntry(entry)
                     State.espEntries[uid] = nil
-                elseif plr.Character and entry.Label then
+                elseif plr.Character then
+                    local head = plr.Character:FindFirstChild("Head") or plr.Character:FindFirstChildWhichIsA("BasePart")
+                    if entry.Highlight then entry.Highlight.Adornee = plr.Character end
+                    if entry.Billboard then
+                        entry.Billboard.Adornee = head
+                    elseif head then
+                        entry = createEspEntry(plr) or entry
+                    end
+                    if entry.Label then
                     local parts = { plr.DisplayName or plr.Name }
                     if State.espTeamEnabled then
                         table.insert(parts, plr.Team and plr.Team.Name or "No Team")
@@ -996,6 +1087,7 @@ scope(function()
                         end
                     end
                     entry.Label.Text = table.concat(parts, " | ")
+                    end
                 end
             end
             task.wait(0.25)
@@ -1289,6 +1381,12 @@ scope(function()
     end
 
     Fn.loadConfig()
+    if not State.saveConfigEnabled then
+        State.saveThemeEnabled = false
+    end
+    if not State.autoExecuteEnabled then
+        State.highPingHopEnabled = false
+    end
     State.activeTheme = Themes.Presets[State.currentThemeName]
 end)
 
@@ -3829,23 +3927,36 @@ scope(function()
         local pct = entry.Pct / 100
 
         if statKey == "Gravity" then
-            workspace.Gravity = entry.Enabled and (pct * Cfg.MAX_GRAVITY) or Cfg.DEFAULT_GRAVITY
+            workspace.Gravity = entry.Enabled and (pct * Cfg.MAX_GRAVITY) or State.originalGravity
             return
         end
 
         local char = lp and lp.Character
         local hum = char and char:FindFirstChildOfClass("Humanoid")
         if not hum then return end
+        if not State.savedHumanoidDefaults[hum] then
+            State.savedHumanoidDefaults[hum] = {
+                WalkSpeed = hum.WalkSpeed,
+                UseJumpPower = hum.UseJumpPower,
+                JumpPower = hum.JumpPower,
+                JumpHeight = hum.JumpHeight,
+            }
+        end
+        local defaults = State.savedHumanoidDefaults[hum]
 
         if statKey == "WalkSpeed" then
             hum.WalkSpeed = entry.Enabled
                 and (Cfg.DEFAULT_WALKSPEED + pct * (Cfg.MAX_WALKSPEED - Cfg.DEFAULT_WALKSPEED))
-                or Cfg.DEFAULT_WALKSPEED
+                or defaults.WalkSpeed
         elseif statKey == "JumpPower" then
             hum.UseJumpPower = true
             hum.JumpPower = entry.Enabled
                 and (Cfg.DEFAULT_JUMPPOWER + pct * (Cfg.MAX_JUMPPOWER - Cfg.DEFAULT_JUMPPOWER))
-                or Cfg.DEFAULT_JUMPPOWER
+                or defaults.JumpPower
+            if not entry.Enabled then
+                hum.UseJumpPower = defaults.UseJumpPower
+                hum.JumpHeight = defaults.JumpHeight
+            end
         end
     end
 
@@ -4677,6 +4788,12 @@ scope(function()
         end
         if Fn.espColorButtonPreview and Fn.espColorButtonPreview.Parent then
             Fn.espColorButtonPreview.BackgroundColor3 = State.espColor
+            Fn.espColorButtonPreview.BackgroundTransparency = 1 - State.espVisibility
+            local previewStroke = Fn.espColorButtonPreview:FindFirstChildOfClass("UIStroke")
+            if previewStroke then
+                previewStroke.Color = edgeColor
+                previewStroke.Transparency = 1 - (State.espVisibility * 0.95)
+            end
         end
         for _, entry in pairs(State.espEntries) do
             if entry.Highlight then
@@ -4827,7 +4944,7 @@ scope(function()
         knob.BorderSizePixel = 0
         knob.ZIndex = 25
         Fn.addCorner(knob, "pill")
-        Fn.addStroke(knob, t.AccentPrimary, 0.15, 1.2)
+        local knobStroke = Fn.addStroke(knob, t.AccentPrimary, 0.15, 1.2)
 
         local current = initialValue
         local function setValue(v)
@@ -4866,7 +4983,14 @@ scope(function()
                 setFromInput(input)
             end
         end))
-        table.insert(cpSliderRefs, {Title = title, Value = valueLabel, Track = track, Fill = fill, Knob = knob})
+        table.insert(cpSliderRefs, {
+            Title = title,
+            Value = valueLabel,
+            Track = track,
+            Fill = fill,
+            Knob = knob,
+            KnobStroke = knobStroke
+        })
         return setValue
     end
 
@@ -4897,9 +5021,6 @@ scope(function()
         swatch.MouseButton1Click:Connect(function()
             State.espColor = item[2]
             applyEspPalette()
-            for _, entry in pairs(State.espEntries) do
-                if entry.Highlight then entry.Highlight.FillColor = State.espColor end
-            end
         end)
         Fn.onThemeApply(function(nt, info)
             Services.TweenService:Create(swatchStroke, info, {Color = nt.BorderLight}):Play()
@@ -4909,7 +5030,14 @@ scope(function()
     Fn.onThemeApply(function(nt, info)
         Services.TweenService:Create(cpCard, info, {BackgroundColor3 = nt.CardBg, BackgroundTransparency = nt.CardTrans}):Play()
         Services.TweenService:Create(cpStroke, info, {Color = nt.CardStroke, Transparency = nt.StrokeTrans}):Play()
-        Services.TweenService:Create(cpPreviewStroke, info, {Color = nt.BorderLight}):Play()
+        Services.TweenService:Create(cpPreviewStroke, info, {
+            Color = Color3.fromRGB(
+                math.floor(State.espContrast * 255 + 0.5),
+                math.floor(State.espContrast * 255 + 0.5),
+                math.floor(State.espContrast * 255 + 0.5)
+            ),
+            Transparency = 1 - (State.espVisibility * 0.95)
+        }):Play()
         Services.TweenService:Create(cpSection, info, {TextColor3 = nt.TextPrimary}):Play()
         for _, box in ipairs(cpRgbBoxes) do
             Services.TweenService:Create(box, info, {
@@ -4934,6 +5062,7 @@ scope(function()
             Services.TweenService:Create(slider.Track, info, {BackgroundColor3 = nt.InputBg}):Play()
             Services.TweenService:Create(slider.Fill, info, {BackgroundColor3 = nt.AccentPrimary}):Play()
             Services.TweenService:Create(slider.Knob, info, {BackgroundColor3 = nt.TextPrimary}):Play()
+            Services.TweenService:Create(slider.KnobStroke, info, {Color = nt.AccentPrimary}):Play()
         end
     end)
 
@@ -5243,7 +5372,7 @@ scope(function()
         local p = State.selectedPlayer
         local isSelf = (p ~= nil and lp ~= nil and p == lp)
         local isViewing = (p ~= nil and State.viewingPlayer == p)
-        local isEsp = (not isSelf and p ~= nil and State.espAllEnabled or (p ~= nil and State.targetEspEnabled and State.espEntries[p.UserId] ~= nil))
+        local isEsp = (not isSelf and p ~= nil and (State.espAllEnabled or (State.targetEspEnabled and State.espTargetPlayer == p)))
         local isLoopGoto = (p ~= nil and State.loopGotoPlayer == p)
         local isLoopFling = (p ~= nil and State.loopFlingPlayer == p)
 
@@ -5288,6 +5417,7 @@ scope(function()
         else
             State.viewRandomActive = false
             State.viewRandomToken = State.viewRandomToken + 1
+            if Fn.syncViewRandomToggle then pcall(Fn.syncViewRandomToggle) end
             if Fn.setCameraToPlayer(p) then
                 Fn.notify("Viewing", "Camera locked to " .. (p.DisplayName or p.Name), "AccentGreen", 1.8)
             else
@@ -5321,6 +5451,7 @@ scope(function()
             Fn.stopLoopFling()
             Fn.notify("Loop Fling Off", "Stopped loop flinging " .. (p.DisplayName or p.Name), "AccentOrange", 1.8)
         else
+            Fn.stopLoopFlingAll()
             Fn.stopLoopFling()
             State.loopFlingPlayer = p
             local myToken = State.loopFlingToken
@@ -5344,19 +5475,24 @@ scope(function()
             refreshActionStates()
             return
         end
-        if State.targetEspEnabled and State.espEntries[p.UserId] ~= nil and not State.espAllEnabled then
+        if State.espAllEnabled or (State.targetEspEnabled and State.espTargetPlayer == p) then
+            State.espAllEnabled = false
             State.targetEspEnabled = false
+            State.espTargetPlayer = nil
             Fn.rebuildEsp()
             Fn.notify("ESP Off", "Cleared target highlight", "AccentPurple", 1.8)
         else
             State.espAllEnabled = false
             State.targetEspEnabled = true
+            State.espTargetPlayer = p
             Fn.rebuildEsp()
             Fn.notify("ESP On", "Highlighting " .. (p.DisplayName or p.Name), "AccentGreen", 1.8)
         end
         Fn.syncEspAllToggle()
         refreshActionStates()
     end)
+
+    Fn.refreshActionStates = refreshActionStates
 
     loopGotoEntry = makeActionRow(6, "Loop Goto", "toggle", "AccentPink", function()
         local p = State.selectedPlayer
@@ -5482,16 +5618,6 @@ scope(function()
                     metaHealth.Text = "N/A"
                 end
             end))
-            table.insert(State.fnHudConns, Services.Players.PlayerRemoving:Connect(function(plr)
-                if plr == targetPlayer and State.selectedPlayer == targetPlayer then
-                    clearConns(State.fnHudConns)
-                    clearConns(State.fnHpConns)
-                    if tDispLbl and tDispLbl.Parent then
-                        resetNoTarget()
-                    end
-                end
-            end))
-
             if State.thumbCache[targetPlayer.UserId] then
                 tAvImg.Image = State.thumbCache[targetPlayer.UserId]
             else
@@ -5765,7 +5891,19 @@ scope(function()
         if State.viewingPlayer == plr then Fn.stopView() end
         if State.loopGotoPlayer == plr then Fn.stopLoopGoto() end
         if State.loopFlingPlayer == plr then Fn.stopLoopFling() end
-        if State.selectedPlayer == plr then State.selectedPlayer = nil end
+        if State.selectedPlayer == plr then
+            if fnWin and fnWin.Parent and fnWin.Visible then
+                -- Defer until the Functions window's target callbacks have finished their current event turn.
+                task.defer(function()
+                    if State.selectedPlayer == plr then State.selectedPlayer = nil end
+                    if fnWin and fnWin.Parent and fnWin.Visible then
+                        Fn.openFunctions(nil)
+                    end
+                end)
+            else
+                State.selectedPlayer = nil
+            end
+        end
         Fn.rebuildEsp()
         if plWin.Visible then task.wait(0.1) rebuildPlaylist() end
     end))
@@ -6006,9 +6144,13 @@ scope(function()
         end
         espBtn.MouseButton1Click:Connect(function()
             State.espAllEnabled = not State.espAllEnabled
-            if State.espAllEnabled then State.targetEspEnabled = false end
+            if State.espAllEnabled then
+                State.targetEspEnabled = false
+                State.espTargetPlayer = nil
+            end
             Fn.rebuildEsp()
             setEspVisual(State.espAllEnabled)
+            if Fn.refreshActionStates then pcall(Fn.refreshActionStates) end
             Fn.notify("ESP All", State.espAllEnabled and "Highlighting all other players" or "Disabled", "AccentPurple", 1.8)
         end)
 
@@ -6033,10 +6175,12 @@ scope(function()
 
         local loopFlingAllCard, loopFlingAllSub = makeCard(allScroll, 3, 54, "Loop Fling All", "Continuously fling all other players", "AccentOrange")
         local loopFlingAllBtn, setLoopFlingAllVisual = makeToggle(loopFlingAllCard, UDim2.new(1, -14, 0, 14), State.loopFlingAll)
+        Fn.setLoopFlingAllVisual = setLoopFlingAllVisual
         loopFlingAllBtn.MouseButton1Click:Connect(function()
             State.loopFlingAll = not State.loopFlingAll
             setLoopFlingAllVisual(State.loopFlingAll)
             if State.loopFlingAll then
+                Fn.stopLoopFling()
                 local tok = State.loopFlingAllToken + 1
                 State.loopFlingAllToken = tok
                 Fn.notify("Loop Fling All", "Started loop flinging others", "AccentOrange", 1.8)
@@ -6059,6 +6203,9 @@ scope(function()
         end)
         local viewRandCard, viewRandSub = makeCard(allScroll, 4, 54, "View Random", "Cycle camera between other players", "AccentCyan")
         local viewRandBtn, setViewRandVisual = makeToggle(viewRandCard, UDim2.new(1, -14, 0, 14), State.viewRandomActive)
+        Fn.syncViewRandomToggle = function()
+            setViewRandVisual(State.viewRandomActive)
+        end
         viewRandBtn.MouseButton1Click:Connect(function()
             if State.viewRandomActive then
                 Fn.stopView()
@@ -6208,16 +6355,21 @@ scope(function()
         espColorPreview.Position = UDim2.new(1, -10, 0.5, 0)
         espColorPreview.Size = UDim2.new(0, 22, 0, 22)
         espColorPreview.BackgroundColor3 = State.espColor
+        espColorPreview.BackgroundTransparency = 1 - State.espVisibility
         espColorPreview.BorderSizePixel = 0
         espColorPreview.ZIndex = espColorBtn.ZIndex + 1
         Fn.addCorner(espColorPreview, "pill")
-        local espColorPreviewStroke = Fn.addStroke(espColorPreview, t.BorderLight, 0.08, 2)
+        local espColorPreviewStroke = Fn.addStroke(espColorPreview, Color3.fromRGB(255, 255, 255), 1 - (State.espVisibility * 0.95), 2)
         Fn.espColorButtonPreview = espColorPreview
         espColorBtn.MouseButton1Click:Connect(function()
             Fn.openColorPalette()
         end)
         Fn.onThemeApply(function(nt, info)
-            Services.TweenService:Create(espColorPreviewStroke, info, {Color = nt.BorderLight}):Play()
+            local edge = math.floor(State.espContrast * 255 + 0.5)
+            Services.TweenService:Create(espColorPreviewStroke, info, {
+                Color = Color3.fromRGB(edge, edge, edge),
+                Transparency = 1 - (State.espVisibility * 0.95)
+            }):Play()
         end)
 
         local rightCol = Instance.new("Frame")
@@ -6520,7 +6672,11 @@ scope(function()
 
     cfgBtn.MouseButton1Click:Connect(function()
         State.saveConfigEnabled = not State.saveConfigEnabled
+        if not State.saveConfigEnabled then
+            State.saveThemeEnabled = false
+        end
         Fn.saveConfig(nil, true)
+        if Fn.syncSaveThemeToggle then pcall(Fn.syncSaveThemeToggle) end
         refreshCfgUI()
     end)
 
@@ -6545,11 +6701,22 @@ scope(function()
         end
 
         saveBtn.MouseButton1Click:Connect(function()
+            if not State.saveConfigEnabled then
+                State.saveThemeEnabled = false
+                refreshSaveUI()
+                saveSub.Text = "Turn on Save Config first"
+                Fn.notify("Save Theme", "Enable Save Config before using Save Theme", "AccentOrange", 2)
+                return
+            end
             State.saveThemeEnabled = not State.saveThemeEnabled
-            Fn.saveConfig(State.saveThemeEnabled and State.currentThemeName or "Default")
+            local saved = Fn.saveConfig(State.saveThemeEnabled and State.currentThemeName or "Default", true)
             refreshSaveUI()
+            if not saved then
+                saveSub.Text = "Save failed — check file permissions"
+            end
         end)
 
+        Fn.syncSaveThemeToggle = refreshSaveUI
         Fn.onThemeApply(refreshSaveUI)
         refreshSaveUI()
     end)
@@ -6560,10 +6727,15 @@ scope(function()
         local aeCard, aeSub = makeCard(scroll, 4, 54, "Auto Execute", "", "AccentPurple")
         local aeBtn, setAeVisual = makeToggle(aeCard, UDim2.new(1, -14, 0, 14), State.autoExecuteEnabled)
 
-        local queuedThisSession = false
+        local queueEnv = _G
+        if type(getgenv) == "function" then
+            local ok, shared = pcall(getgenv)
+            if ok and type(shared) == "table" then queueEnv = shared end
+        end
+        local queueFlagKey = "__BROA_GUI_AUTOEXEC_QUEUED_V1"
 
         local function queueReload()
-            if queuedThisSession then return true end
+            if queueEnv[queueFlagKey] == true then return true end
 
             local queueFn = queue_on_teleport or queueonteleport
             if type(queueFn) ~= "function" then
@@ -6590,7 +6762,7 @@ scope(function()
             ]], configPath, configPath, reloadURL)
 
             local ok, err = pcall(queueFn, queuedCode)
-            if ok then queuedThisSession = true end
+            if ok then queueEnv[queueFlagKey] = true end
             return ok, err
         end
 
@@ -6626,6 +6798,7 @@ scope(function()
                 Fn.notify("Auto Execute", "Enabled - reload queued for the next teleport", "AccentGreen", 2.0)
             else
                 State.autoExecuteEnabled = false
+                queueEnv[queueFlagKey] = nil
                 if State.highPingHopEnabled then
                     State.highPingHopEnabled = false
                     State.highPingHopTries = 0
@@ -6771,7 +6944,11 @@ scope(function()
         scaleBox.ClearTextOnFocus = true
         scaleBox.ZIndex = 6
         Fn.addCorner(scaleBox, Cfg.INPUT_CORNER_RADIUS)
-        Fn.addStroke(scaleBox, t.AccentPrimary, 0.35, 1.3)
+        local scaleBoxStroke = Fn.addStroke(scaleBox, t.AccentPrimary, 0.35, 1.3)
+        Fn.onThemeApply(function(nt, info)
+            Services.TweenService:Create(scaleBox, info, {BackgroundColor3 = nt.AccentPrimary}):Play()
+            Services.TweenService:Create(scaleBoxStroke, info, {Color = nt.AccentPrimary}):Play()
+        end)
 
         scaleBox.FocusLost:Connect(function()
             local raw = (scaleBox.Text or ""):gsub("[xX%s]", "")
@@ -7342,6 +7519,7 @@ end)
 -- 16) LIVE HUD DATA & FRIEND TRACKING
 -- ============================================
 scope(function()
+    local refreshCounts
     local lp = Services.Players.LocalPlayer
     if lp then
         UI.UserValue.Text = "@" .. lp.Name
@@ -7372,7 +7550,7 @@ scope(function()
         UI.TotalFriendValue.Text = "0"
     end
 
-    local function refreshCounts()
+    refreshCounts = function()
         if not UI.PlayerCountValue or not UI.PlayerCountValue.Parent then return end
         local players = Services.Players:GetPlayers()
         local maxPlayers = math.max(Services.Players.MaxPlayers or #players, #players)
@@ -7395,13 +7573,14 @@ scope(function()
         end
         local conn = plr.CharacterAdded:Connect(function(char)
             char:WaitForChild("HumanoidRootPart", 5)
-            if State.espAllEnabled or (State.targetEspEnabled and State.selectedPlayer == plr) then
+            if State.espAllEnabled or (State.targetEspEnabled and State.espTargetPlayer == plr) then
                 local old = State.espEntries[uid]
                 if old then
-                    for _, obj in pairs(old) do
-                        if typeof(obj) == "Instance" then
-                            pcall(function() obj:Destroy() end)
-                        end
+                    if old.Highlight then
+                        pcall(function() old.Highlight:Destroy() end)
+                    end
+                    if old.Billboard then
+                        pcall(function() old.Billboard:Destroy() end)
                     end
                     State.espEntries[uid] = nil
                 end
@@ -7644,12 +7823,47 @@ task.spawn(function()
             Fn.saveConfig(nil, true)
             Fn.notify("High Ping Hop", "Re-matching regional server...", "AccentOrange", 2.0)
 
+            local firstMatchmakePending = true
+            local firstFailConn
+            firstFailConn = Fn.track(TeleportService.TeleportInitFailed:Connect(function(player)
+                if player ~= LocalPlayer or not firstMatchmakePending then return end
+                firstMatchmakePending = false
+                if firstFailConn then firstFailConn:Disconnect(); firstFailConn = nil end
+                task.spawn(function()
+                    Fn.notify("High Ping Hop", "Regional matchmake failed; trying low-pop servers...", "AccentOrange", 2.0)
+                    local candidates = pickLowPopServerIds()
+                    local idx = 1
+                    local candidateFailConn
+                    local function tryNextCandidate()
+                        while idx <= #candidates do
+                            local targetId = candidates[idx]
+                            idx = idx + 1
+                            local ok = pcall(function()
+                                TeleportService:TeleportToPlaceInstance(game.PlaceId, targetId, LocalPlayer)
+                            end)
+                            if ok then return true end
+                        end
+                        return false
+                    end
+                    candidateFailConn = Fn.track(TeleportService.TeleportInitFailed:Connect(function(failedPlayer)
+                        if failedPlayer ~= LocalPlayer then return end
+                        if not tryNextCandidate() then
+                            if candidateFailConn then candidateFailConn:Disconnect(); candidateFailConn = nil end
+                            Fn.notify("High Ping Hop", "No low-pop server accepted the teleport", "AccentRed", 2.5)
+                        end
+                    end))
+                    if not tryNextCandidate() and candidateFailConn then
+                        candidateFailConn:Disconnect()
+                        candidateFailConn = nil
+                    end
+                end)
+            end))
             local ok = pcall(function()
                 TeleportService:Teleport(game.PlaceId, LocalPlayer)
             end)
-            if ok then
-                return
-            end
+            if ok then return end
+            firstMatchmakePending = false
+            if firstFailConn then firstFailConn:Disconnect(); firstFailConn = nil end
         end
 
         Fn.saveConfig(nil, true)
@@ -7675,7 +7889,7 @@ task.spawn(function()
                 return false
             end
 
-            failConn = TeleportService.TeleportInitFailed:Connect(function(player)
+            failConn = Fn.track(TeleportService.TeleportInitFailed:Connect(function(player)
                 if player ~= LocalPlayer then
                     return
                 end
@@ -7689,7 +7903,7 @@ task.spawn(function()
                         TeleportService:Teleport(game.PlaceId, LocalPlayer)
                     end)
                 end
-            end)
+            end))
 
             if tryNextCandidate() then
                 return
@@ -7725,7 +7939,7 @@ task.spawn(function()
         return
     end
 
-    local maxTries = math.clamp(tonumber(State.highPingHopMaxTries) or 3, 1, 10)
+    local maxTries = math.clamp(tonumber(State.highPingHopMaxTries) or 5, 1, 10)
     if (State.highPingHopTries or 0) >= maxTries then
         Fn.notify(
             "Max Tries Reached",
@@ -7754,7 +7968,7 @@ task.spawn(function()
 
     task.wait(cd)
 
-    if not State.highPingHopEnabled then
+    if not State.highPingHopEnabled or not UI.ScreenGui or not UI.ScreenGui.Parent then
         return
     end
 
